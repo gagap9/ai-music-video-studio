@@ -67,10 +67,10 @@ def generate_video_job(self, generation_id: str) -> None:
             return
         if generation.status == "completed":
             return
-        if not settings.fal_api_key:
+        if not settings.fal_key:
             raise RuntimeError("FAL_KEY is not configured on the backend worker.")
 
-        os.environ["FAL_KEY"] = settings.fal_api_key
+        os.environ["FAL_KEY"] = settings.fal_key
         generation.status = "processing"
         generation.error_message = None
         db.commit()
