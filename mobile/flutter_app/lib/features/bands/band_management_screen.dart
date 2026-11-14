@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth_controller.dart';
@@ -308,6 +309,60 @@ class _CharactersPanelState extends State<_CharactersPanel> {
     }
   }
 
+
+  Future<void> _uploadReference(String characterId) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.single;
+    final bytes = file.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File gambar tidak dapat dibaca.')),
+        );
+      }
+      return;
+    }
+    if (bytes.length > 20 * 1024 * 1024) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ukuran gambar maksimum 20 MB.')),
+        );
+      }
+      return;
+    }
+
+    try {
+      final form = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: file.name),
+        'purpose': 'character_reference',
+        'character_id': characterId,
+      });
+      await authController.api.dio.post(
+        'assets/upload',
+        data: form,
+        options: Options(contentType: Headers.multipartFormDataContentType),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto referensi karakter berhasil diunggah.')),
+        );
+        setState(_reload);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_errorMessage(error))),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -339,6 +394,13 @@ class _CharactersPanelState extends State<_CharactersPanel> {
                     title: Text(member['name']?.toString() ?? 'Tanpa nama'),
                     subtitle: Text(
                       member['instrument']?.toString() ?? 'Instrumen belum diatur',
+                    ),
+                    trailing: IconButton(
+                      tooltip: 'Unggah foto referensi',
+                      onPressed: member['id'] == null
+                          ? null
+                          : () => _uploadReference(member['id'].toString()),
+                      icon: const Icon(Icons.add_a_photo_outlined),
                     ),
                   );
                 }).toList(),
