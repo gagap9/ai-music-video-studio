@@ -13,7 +13,10 @@ from app.models.media import MediaAsset
 from app.models.project import Project
 from app.models.user import User
 from app.schemas import AssetOut
-from app.services.media_validation import validate_media_upload
+from app.services.media_validation import (
+    validate_file_signature,
+    validate_media_upload,
+)
 from app.services.object_storage import ObjectStorage
 
 router = APIRouter(prefix="/assets", tags=["Media Assets"])
@@ -53,7 +56,6 @@ def upload_asset(
         ).first()
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found.")
-        max_bytes = settings.max_audio_upload_mb * 1024 * 1024
     elif purpose == "character_reference":
         if not character_id or project_id:
             raise HTTPException(
@@ -68,7 +70,6 @@ def upload_asset(
         )
         if character is None:
             raise HTTPException(status_code=404, detail="Character not found.")
-        max_bytes = settings.max_image_upload_mb * 1024 * 1024
     else:
         raise HTTPException(status_code=400, detail="Unsupported asset purpose.")
 
@@ -84,6 +85,13 @@ def upload_asset(
             size_bytes=size_bytes,
             max_audio_bytes=settings.max_audio_upload_mb * 1024 * 1024,
             max_image_bytes=settings.max_image_upload_mb * 1024 * 1024,
+        )
+        header = file.file.read(16)
+        file.file.seek(0)
+        validate_file_signature(
+            purpose=purpose,
+            extension=extension,
+            header=header,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
