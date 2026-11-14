@@ -195,6 +195,17 @@ class _CharactersPanel extends StatefulWidget {
 }
 
 class _CharactersPanelState extends State<_CharactersPanel> {
+  String _errorMessage(Object error) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['detail'] != null) {
+        return data['detail'].toString();
+      }
+      return error.message ?? 'Upload gagal.';
+    }
+    return error.toString();
+  }
+
   late Future<List<Map<String, dynamic>>> _charactersFuture;
 
   @override
