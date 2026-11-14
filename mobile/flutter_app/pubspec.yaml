@@ -1,0 +1,28 @@
+name: ai_music_video_studio
+description: AI Music Video Studio mobile application
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_riverpod: ^2.6.1
+  go_router: ^14.8.1
+  dio: ^5.8.0+1
+  image_picker: ^1.1.2
+  file_picker: ^9.2.1
+  flutter_secure_storage: ^9.2.4
+  just_audio: ^0.9.46
+  video_player: ^2.9.5
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
