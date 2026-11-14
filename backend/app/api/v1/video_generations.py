@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -21,8 +22,8 @@ router = APIRouter(tags=["Video Generation"])
 class VideoGenerationCreate(BaseModel):
     music_asset_id: str
     music_analysis_id: str | None = None
-    scene_duration_seconds: int = Field(default=10, ge=5, le=15)
-    resolution: str = Field(default="720p", pattern="^(720p|1080p)$")
+    scene_duration_seconds: Literal[5, 10, 15] = 10
+    resolution: Literal["720p", "1080p"] = "720p"
     concept_prompt: str | None = Field(default=None, max_length=3000)
 
 
@@ -84,10 +85,10 @@ def create_video_generation(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    if not settings.fal_api_key:
+    if not settings.fal_key:
         raise HTTPException(
             status_code=503,
-            detail="Video provider is not configured. Set FAL_KEY on the backend worker and API.",
+            detail="Video provider is not configured. Set FAL_KEY on the backend API and worker.",
         )
 
     project = db.query(Project).filter(
