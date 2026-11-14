@@ -1,5 +1,6 @@
 import logging
 import os
+import subprocess
 import tempfile
 import uuid
 from pathlib import Path
@@ -76,6 +77,18 @@ def generate_video_job(self, generation_id: str) -> None:
         db.commit()
 
         storage = ObjectStorage()
+        music_asset = db.query(MediaAsset).filter(
+            MediaAsset.id == generation.music_asset_id,
+            MediaAsset.user_id == generation.user_id,
+            MediaAsset.purpose == "music_track",
+        ).first()
+        if music_asset is None:
+            raise RuntimeError("Source music track is missing.")
+
+        music_path, delete_music = storage.materialize(music_asset.storage_key)
+        if delete_music:
+            temp_paths.append(music_path)
+
         scenes = (
             db.query(VideoScene)
             .filter(VideoScene.generation_id == generation.id)
@@ -105,9 +118,56 @@ def generate_video_job(self, generation_id: str) -> None:
                 temp_paths.append(image_path)
 
             image_url = fal_client.upload_file(image_path)
+
+            # Extract the exact music interval for this clip. Wan 2.7 accepts
+            # a 2-30 second MP3/WAV driving-audio input (max 15 MB).
+            audio_fd, audio_segment_path = tempfile.mkstemp(
+                prefix=f"scene-{scene.sequence:03d}-",
+                suffix=".mp3",
+            )
+            os.close(audio_fd)
+            temp_paths.append(audio_segment_path)
+            try:
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-y",
+                        "-ss",
+                        str(scene.start_seconds),
+                        "-i",
+                        music_path,
+                        "-t",
+                        str(scene.duration_seconds),
+                        "-vn",
+                        "-ac",
+                        "2",
+                        "-ar",
+                        "44100",
+                        "-b:a",
+                        "192k",
+                        audio_segment_path,
+                    ],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    timeout=180,
+                )
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError) as exc:
+                raise RuntimeError(
+                    f"Could not extract the music segment for scene {scene.sequence}."
+                ) from exc
+
+            audio_size = Path(audio_segment_path).stat().st_size
+            if audio_size == 0 or audio_size > 15 * 1024 * 1024:
+                raise RuntimeError(
+                    f"Driving audio for scene {scene.sequence} is empty or exceeds 15 MB."
+                )
+            audio_url = fal_client.upload_file(audio_segment_path)
+
             arguments = {
                 "prompt": scene.prompt,
                 "image_url": image_url,
+                "audio_url": audio_url,
                 "resolution": generation.resolution,
                 "duration": scene.duration_seconds,
                 "negative_prompt": NEGATIVE_PROMPT,
