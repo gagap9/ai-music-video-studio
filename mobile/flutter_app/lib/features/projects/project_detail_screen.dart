@@ -30,6 +30,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
   void _reload() {
+    _sceneFutures.clear();
     _projectFuture = _loadProject();
     _assetsFuture = _loadAssets();
     _analysesFuture = _loadAnalyses();
@@ -189,6 +190,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         text: project['concept_prompt']?.toString() ?? '',
       );
 
+      if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
@@ -215,7 +217,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       DropdownButtonFormField<String>(
-                        value: selectedAssetId,
+                        initialValue: selectedAssetId,
                         decoration: const InputDecoration(labelText: 'Track MP3'),
                         items: tracks.map((asset) {
                           final id = asset['id'].toString();
@@ -235,7 +237,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                       const SizedBox(height: 14),
                       DropdownButtonFormField<int>(
-                        value: sceneDuration,
+                        initialValue: sceneDuration,
                         decoration: const InputDecoration(
                           labelText: 'Durasi setiap klip',
                         ),
@@ -253,7 +255,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                       const SizedBox(height: 14),
                       DropdownButtonFormField<String>(
-                        value: resolution,
+                        initialValue: resolution,
                         decoration: const InputDecoration(labelText: 'Resolusi klip'),
                         items: const ['720p', '1080p']
                             .map((value) => DropdownMenuItem(
