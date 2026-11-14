@@ -15,12 +15,17 @@ class Settings(BaseSettings):
     media_root: str = "/app/media"
     max_audio_upload_mb: int = 250
     max_image_upload_mb: int = 20
+    max_generated_video_mb: int = 512
+    max_video_scenes_per_generation: int = 120
     s3_endpoint_url: str | None = None
     s3_bucket: str | None = None
     s3_access_key_id: str | None = None
     s3_secret_access_key: str | None = None
     s3_region: str = "auto"
     s3_url_expiry_seconds: int = 900
+
+    fal_key: str | None = None
+    fal_video_model: str = "fal-ai/wan/v2.7/image-to-video"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
