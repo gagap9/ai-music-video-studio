@@ -17,7 +17,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   late Future<Map<String, dynamic>> _projectFuture;
   late Future<List<Map<String, dynamic>>> _assetsFuture;
   late Future<List<Map<String, dynamic>>> _analysesFuture;
+  late Future<List<Map<String, dynamic>>> _generationsFuture;
+  final Map<String, Future<List<Map<String, dynamic>>>> _sceneFutures = {};
   bool _uploading = false;
+  bool _creatingGeneration = false;
   String? _startingAnalysisFor;
 
   @override
@@ -30,6 +33,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     _projectFuture = _loadProject();
     _assetsFuture = _loadAssets();
     _analysesFuture = _loadAnalyses();
+    _generationsFuture = _loadGenerations();
   }
 
   Future<Map<String, dynamic>> _loadProject() async {
@@ -53,6 +57,27 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   Future<List<Map<String, dynamic>>> _loadAnalyses() async {
     final response = await authController.api.dio.get(
       'projects/${widget.projectId}/music-analyses',
+    );
+    if (response.data is! List) return [];
+    return (response.data as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
+
+  Future<List<Map<String, dynamic>>> _loadGenerations() async {
+    final response = await authController.api.dio.get(
+      'projects/${widget.projectId}/video-generations',
+    );
+    if (response.data is! List) return [];
+    return (response.data as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadScenes(String generationId) async {
+    final response = await authController.api.dio.get(
+      'video-generations/$generationId/scenes',
     );
     if (response.data is! List) return [];
     return (response.data as List)
@@ -129,6 +154,236 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
+
+  Future<void> _startVideoGeneration() async {
+    try {
+      final project = await _projectFuture;
+      final assets = await _assetsFuture;
+      final analyses = await _analysesFuture;
+
+      if (project['band_id'] == null) {
+        _showMessage('Tetapkan band pada proyek dan unggah foto referensi karakter terlebih dahulu.');
+        return;
+      }
+
+      final analysisByAsset = <String, Map<String, dynamic>>{};
+      for (final analysis in analyses) {
+        if (analysis['status'] == 'completed' && analysis['asset_id'] != null) {
+          analysisByAsset[analysis['asset_id'].toString()] = analysis;
+        }
+      }
+      final tracks = assets.where((asset) {
+        final id = asset['id']?.toString() ?? '';
+        return asset['purpose'] == 'music_track' && analysisByAsset.containsKey(id);
+      }).toList();
+
+      if (tracks.isEmpty) {
+        _showMessage('Unggah MP3 dan selesaikan analisis musik sebelum membuat video.');
+        return;
+      }
+
+      var selectedAssetId = tracks.first['id'].toString();
+      var sceneDuration = 10;
+      var resolution = '720p';
+      final conceptController = TextEditingController(
+        text: project['concept_prompt']?.toString() ?? '',
+      );
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) {
+            final selectedAnalysis = analysisByAsset[selectedAssetId]!;
+            final result = selectedAnalysis['result_json'] is Map
+                ? Map<String, dynamic>.from(selectedAnalysis['result_json'] as Map)
+                : <String, dynamic>{};
+            final duration = result['duration_seconds'] is num
+                ? (result['duration_seconds'] as num).toDouble()
+                : 0.0;
+            final sceneCount = duration <= 0
+                ? 0
+                : (duration / sceneDuration).ceil();
+
+            return AlertDialog(
+              title: const Text('Buat klip AI untuk video musik'),
+              content: SizedBox(
+                width: 460,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        value: selectedAssetId,
+                        decoration: const InputDecoration(labelText: 'Track MP3'),
+                        items: tracks.map((asset) {
+                          final id = asset['id'].toString();
+                          return DropdownMenuItem(
+                            value: id,
+                            child: Text(
+                              asset['original_filename']?.toString() ?? 'Audio',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() => selectedAssetId = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<int>(
+                        value: sceneDuration,
+                        decoration: const InputDecoration(
+                          labelText: 'Durasi setiap klip',
+                        ),
+                        items: const [5, 10, 15]
+                            .map((value) => DropdownMenuItem(
+                                  value: value,
+                                  child: Text('$value detik'),
+                                ))
+                            .toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() => sceneDuration = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        value: resolution,
+                        decoration: const InputDecoration(labelText: 'Resolusi klip'),
+                        items: const ['720p', '1080p']
+                            .map((value) => DropdownMenuItem(
+                                  value: value,
+                                  child: Text(value),
+                                ))
+                            .toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() => resolution = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: conceptController,
+                        minLines: 2,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          labelText: 'Arahan visual (opsional)',
+                          hintText: 'Contoh: konser sinematik dengan pencahayaan dramatis',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Perkiraan: sekitar $sceneCount klip untuk track '
+                        '${_formatDuration(duration)}.',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'PENTING: setiap klip mengirim permintaan berbayar ke fal.ai. '
+                        'Total biaya bergantung pada tarif akun, model, durasi dan resolusi. '
+                        'Aksi ini belum membuat video final gabungan; klip akan dirender '
+                        'menjadi satu video pada tahap berikutnya.',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: Text('Setujui dan buat $sceneCount klip'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      if (!mounted) {
+        conceptController.dispose();
+        return;
+      }
+      if (confirmed != true) {
+        conceptController.dispose();
+        return;
+      }
+
+      final analysisId = analysisByAsset[selectedAssetId]!['id'].toString();
+      setState(() => _creatingGeneration = true);
+      final response = await authController.api.dio.post(
+        'projects/${widget.projectId}/video-generations',
+        data: {
+          'music_asset_id': selectedAssetId,
+          'music_analysis_id': analysisId,
+          'scene_duration_seconds': sceneDuration,
+          'resolution': resolution,
+          'concept_prompt': conceptController.text.trim().isEmpty
+              ? null
+              : conceptController.text.trim(),
+          'confirm_paid_generation': true,
+        },
+      );
+      conceptController.dispose();
+      if (!mounted) return;
+      setState(_reload);
+      final generation = Map<String, dynamic>.from(response.data as Map);
+      _showMessage(
+        'Antrean dibuat: ${generation['total_scenes']} klip. Periksa status di bagian AI video.',
+      );
+    } catch (error) {
+      if (mounted) _showMessage(_errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _creatingGeneration = false);
+    }
+  }
+
+  Future<void> _retryVideoGeneration(String generationId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ulangi klip yang gagal?'),
+        content: const Text(
+          'Hanya scene yang belum selesai akan dikirim ulang. Permintaan baru '
+          'dapat menimbulkan biaya provider tambahan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Setujui retry'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await authController.api.dio.post(
+        'video-generations/$generationId/retry',
+        data: {'confirm_paid_generation': true},
+      );
+      if (mounted) {
+        setState(_reload);
+        _showMessage('Scene yang gagal dimasukkan kembali ke antrean.');
+      }
+    } catch (error) {
+      if (mounted) _showMessage(_errorMessage(error));
+    }
+  }
+
   Future<void> _deleteAsset(String assetId) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -171,6 +426,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
   Widget _buildAssetList(List<Map<String, dynamic>> assets) {
+    assets = assets.where((asset) => asset['purpose'] == 'music_track').toList();
     if (assets.isEmpty) {
       return const _InfoCard(
         icon: Icons.music_off_outlined,
@@ -314,6 +570,123 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     );
   }
 
+
+  Widget _buildVideoGenerations(List<Map<String, dynamic>> generations) {
+    if (generations.isEmpty) {
+      return const _InfoCard(
+        icon: Icons.movie_creation_outlined,
+        message: 'Belum ada klip AI. Selesaikan analisis musik dan siapkan foto referensi karakter.',
+      );
+    }
+
+    return Column(
+      children: generations.map((generation) {
+        final id = generation['id']?.toString() ?? '';
+        final status = generation['status']?.toString() ?? 'unknown';
+        final total = generation['total_scenes'] is num
+            ? (generation['total_scenes'] as num).toInt()
+            : 0;
+        final completed = generation['completed_scenes'] is num
+            ? (generation['completed_scenes'] as num).toInt()
+            : 0;
+        final progress = total == 0 ? null : (completed / total).clamp(0.0, 1.0);
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ExpansionTile(
+            leading: Icon(
+              status == 'completed'
+                  ? Icons.check_circle_outline
+                  : status == 'failed'
+                      ? Icons.error_outline
+                      : Icons.movie_filter_outlined,
+              color: status == 'completed'
+                  ? Colors.greenAccent
+                  : status == 'failed'
+                      ? Colors.redAccent
+                      : Theme.of(context).colorScheme.primary,
+            ),
+            title: Text('Generasi video · ${status.toUpperCase()}'),
+            subtitle: Text(
+              '$completed/$total scene selesai · ${generation['resolution'] ?? '720p'}',
+            ),
+            trailing: status == 'failed'
+                ? IconButton(
+                    tooltip: 'Ulangi scene gagal',
+                    onPressed: id.isEmpty ? null : () => _retryVideoGeneration(id),
+                    icon: const Icon(Icons.refresh),
+                  )
+                : const Icon(Icons.expand_more),
+            onExpansionChanged: (expanded) {
+              if (expanded && id.isNotEmpty && !_sceneFutures.containsKey(id)) {
+                setState(() => _sceneFutures[id] = _loadScenes(id));
+              }
+            },
+            children: [
+              if (progress != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: LinearProgressIndicator(value: progress),
+                ),
+              if (generation['error_message'] != null)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    generation['error_message'].toString(),
+                    style: const TextStyle(color: Colors.redAccent),
+                  ),
+                ),
+              if (id.isNotEmpty)
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _sceneFutures[id],
+                  builder: (context, snapshot) {
+                    if (_sceneFutures[id] == null) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Buka kembali daftar ini untuk memuat scene.'),
+                      );
+                    }
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: LinearProgressIndicator(),
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Daftar scene tidak dapat dimuat.'),
+                      );
+                    }
+                    final scenes = snapshot.data ?? [];
+                    return Column(
+                      children: scenes.map((scene) {
+                        final sequence = scene['sequence']?.toString() ?? '-';
+                        final sceneStatus = scene['status']?.toString() ?? 'unknown';
+                        final start = scene['start_seconds'];
+                        final end = scene['end_seconds'];
+                        final assetId = scene['generated_asset_id']?.toString();
+                        return ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.movie_outlined),
+                          title: Text('Scene $sequence · ${sceneStatus.toUpperCase()}'),
+                          subtitle: Text(
+                            '${_formatDuration(start)} – ${_formatDuration(end)}'
+                            ' · ${scene['duration_seconds'] ?? '-'} detik'
+                            '${assetId == null ? '' : '\nMedia ID: $assetId'}',
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -450,6 +823,52 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   );
                 }
                 return _buildAnalyses(snapshot.data ?? []);
+              },
+            ),
+
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'AI video',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: _creatingGeneration ? null : _startVideoGeneration,
+                  icon: _creatingGeneration
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.auto_awesome),
+                  label: Text(_creatingGeneration ? 'Memproses...' : 'Buat klip AI'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Klip dibuat dari foto referensi karakter dan arahan visual. '
+              'Setiap scene merupakan permintaan provider berbayar. Hasil tahap ini '
+              'masih berupa klip terpisah; penggabungan video dan soundtrack dilakukan '
+              'pada tahap rendering.',
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _generationsFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return const _InfoCard(
+                    icon: Icons.error_outline,
+                    message: 'Status generasi video tidak dapat dimuat.',
+                  );
+                }
+                return _buildVideoGenerations(snapshot.data ?? []);
               },
             ),
           ],
