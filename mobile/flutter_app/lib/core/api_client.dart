@@ -24,7 +24,7 @@ class ApiClient {
     this.dio.interceptors.add(
           InterceptorsWrapper(
             onRequest: (options, handler) async {
-              final token = await storage.readToken();
+              final token = await this.storage.readToken();
               if (token != null && token.isNotEmpty) {
                 options.headers['Authorization'] = 'Bearer $token';
               } else {
