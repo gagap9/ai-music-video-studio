@@ -25,6 +25,11 @@ class VideoGenerationCreate(BaseModel):
     scene_duration_seconds: Literal[5, 10, 15] = 10
     resolution: Literal["720p", "1080p"] = "720p"
     concept_prompt: str | None = Field(default=None, max_length=3000)
+    confirm_paid_generation: bool = False
+
+
+class PaidRetryConfirmation(BaseModel):
+    confirm_paid_generation: bool = False
 
 
 class VideoGenerationOut(BaseModel):
@@ -74,6 +79,17 @@ def _get_owned_generation(db: Session, user: User, generation_id: str) -> VideoG
     return generation
 
 
+def _require_paid_confirmation(confirmed: bool) -> None:
+    if not confirmed:
+        raise HTTPException(
+            status_code=428,
+            detail=(
+                "This operation sends paid requests to fal.ai. Set "
+                "confirm_paid_generation=true to authorize provider charges."
+            ),
+        )
+
+
 @router.post(
     "/projects/{project_id}/video-generations",
     response_model=VideoGenerationOut,
@@ -85,6 +101,7 @@ def create_video_generation(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    _require_paid_confirmation(payload.confirm_paid_generation)
     if not settings.fal_key:
         raise HTTPException(
             status_code=503,
@@ -295,3 +312,63 @@ def list_video_scenes(
         .order_by(VideoScene.sequence.asc())
         .all()
     )
+
+
+@router.post(
+    "/video-generations/{generation_id}/retry",
+    response_model=VideoGenerationOut,
+    status_code=202,
+)
+def retry_video_generation(
+    generation_id: str,
+    payload: PaidRetryConfirmation,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    _require_paid_confirmation(payload.confirm_paid_generation)
+    if not settings.fal_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Video provider is not configured. Set FAL_KEY on the backend API and worker.",
+        )
+
+    generation = _get_owned_generation(db, user, generation_id)
+    if generation.status != "failed":
+        raise HTTPException(
+            status_code=409,
+            detail="Only failed video generations can be retried.",
+        )
+
+    incomplete_scenes = (
+        db.query(VideoScene)
+        .filter(
+            VideoScene.generation_id == generation.id,
+            VideoScene.status != "completed",
+        )
+        .all()
+    )
+    if not incomplete_scenes:
+        raise HTTPException(status_code=409, detail="No incomplete scenes are available.")
+
+    for scene in incomplete_scenes:
+        scene.status = "queued"
+        scene.error_message = None
+    generation.status = "queued"
+    generation.error_message = None
+    db.commit()
+
+    try:
+        task = generate_video_job.delay(generation.id)
+        generation.task_id = task.id
+        db.commit()
+        db.refresh(generation)
+    except Exception as exc:
+        generation.status = "failed"
+        generation.error_message = "Video worker could not be reached."
+        db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Video worker is unavailable. Please retry later.",
+        ) from exc
+
+    return generation
