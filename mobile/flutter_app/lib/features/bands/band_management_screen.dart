@@ -19,7 +19,9 @@ class _BandManagementScreenState extends State<BandManagementScreen> {
     _reload();
   }
 
-  void _reload() {\n    _bandsFuture = _loadBands();\n  }
+  void _reload() {
+    _bandsFuture = _loadBands();
+  }
 
   Future<List<Map<String, dynamic>>> _loadBands() async {
     final response = await authController.api.dio.get('bands');
@@ -200,7 +202,9 @@ class _CharactersPanelState extends State<_CharactersPanel> {
     _reload();
   }
 
-  void _reload() => _charactersFuture = _loadCharacters();
+  void _reload() {
+    _charactersFuture = _loadCharacters();
+  }
 
   Future<List<Map<String, dynamic>>> _loadCharacters() async {
     final response = await authController.api.dio.get(
