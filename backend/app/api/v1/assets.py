@@ -12,6 +12,7 @@ from app.models.band import Band, Character
 from app.models.media import MediaAsset
 from app.models.project import Project
 from app.models.user import User
+from app.models.video import VideoGeneration, VideoScene
 from app.schemas import AssetOut
 from app.services.media_validation import (
     validate_file_signature,
@@ -191,6 +192,34 @@ def delete_asset(
     ).first()
     if asset is None:
         raise HTTPException(status_code=404, detail="Asset not found.")
+
+    # Preserve source audio while any generation record still references it.
+    if asset.purpose == "music_track":
+        referenced_generation = db.query(VideoGeneration.id).filter(
+            VideoGeneration.music_asset_id == asset.id
+        ).first()
+        if referenced_generation:
+            raise HTTPException(
+                status_code=409,
+                detail="This audio is referenced by a video generation and cannot be deleted.",
+            )
+
+    # A reference image must remain available while a generation is still running.
+    if asset.purpose == "character_reference":
+        active_scene = (
+            db.query(VideoScene.id)
+            .join(VideoGeneration, VideoScene.generation_id == VideoGeneration.id)
+            .filter(
+                VideoScene.reference_asset_id == asset.id,
+                VideoGeneration.status.in_(["queued", "processing"]),
+            )
+            .first()
+        )
+        if active_scene:
+            raise HTTPException(
+                status_code=409,
+                detail="This character image is being used by an active video generation.",
+            )
 
     try:
         ObjectStorage().delete(asset.storage_key)
