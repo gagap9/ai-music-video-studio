@@ -44,3 +44,29 @@ def validate_media_upload(
         raise ValueError(f"File exceeds the {limit_mb} MB upload limit.")
 
     return extension
+
+
+def validate_file_signature(*, purpose: str, extension: str, header: bytes) -> None:
+    """Reject files whose leading bytes do not match their declared media type."""
+    if purpose == "music_track":
+        is_id3 = header.startswith(b"ID3")
+        is_mpeg_frame = (
+            len(header) >= 2
+            and header[0] == 0xFF
+            and (header[1] & 0xE0) == 0xE0
+        )
+        if extension != ".mp3" or not (is_id3 or is_mpeg_frame):
+            raise ValueError("The uploaded file does not have a valid MP3 signature.")
+        return
+
+    signatures = {
+        ".jpg": lambda value: value.startswith(b"\xff\xd8\xff"),
+        ".jpeg": lambda value: value.startswith(b"\xff\xd8\xff"),
+        ".png": lambda value: value.startswith(b"\x89PNG\r\n\x1a\n"),
+        ".webp": lambda value: (
+            len(value) >= 12 and value[:4] == b"RIFF" and value[8:12] == b"WEBP"
+        ),
+    }
+    matcher = signatures.get(extension)
+    if purpose != "character_reference" or matcher is None or not matcher(header):
+        raise ValueError("The uploaded file does not have a valid image signature.")
