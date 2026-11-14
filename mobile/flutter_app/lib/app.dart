@@ -6,6 +6,7 @@ import 'features/auth/auth_screen.dart';
 import 'features/bands/band_management_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/projects/new_project_screen.dart';
+import 'features/projects/project_detail_screen.dart';
 
 class MusicVideoApp extends StatefulWidget {
   const MusicVideoApp({super.key});
@@ -53,6 +54,12 @@ class _MusicVideoAppState extends State<MusicVideoApp> {
       GoRoute(
         path: '/projects/new',
         builder: (_, __) => const NewProjectScreen(),
+      ),
+      GoRoute(
+        path: '/projects/:projectId',
+        builder: (_, state) => ProjectDetailScreen(
+          projectId: state.pathParameters['projectId']!,
+        ),
       ),
       GoRoute(
         path: '/bands',

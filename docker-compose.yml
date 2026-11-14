@@ -14,6 +14,24 @@ services:
         condition: service_started
     volumes:
       - ./backend:/app
+      - media_data:/app/media
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    container_name: music-video-worker
+    env_file:
+      - .env
+    command: celery -A app.tasks.celery_app:celery_app worker --loglevel=info --concurrency=1
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - ./backend:/app
+      - media_data:/app/media
     restart: unless-stopped
 
   db:
@@ -46,3 +64,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  media_data:

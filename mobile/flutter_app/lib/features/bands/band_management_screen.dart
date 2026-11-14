@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth_controller.dart';
@@ -194,6 +195,19 @@ class _CharactersPanel extends StatefulWidget {
 }
 
 class _CharactersPanelState extends State<_CharactersPanel> {
+  final Map<String, Future<List<Map<String, dynamic>>>> _assetFutures = {};
+
+  String _errorMessage(Object error) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map && data['detail'] != null) {
+        return data['detail'].toString();
+      }
+      return error.message ?? 'Upload gagal.';
+    }
+    return error.toString();
+  }
+
   late Future<List<Map<String, dynamic>>> _charactersFuture;
 
   @override
@@ -203,7 +217,21 @@ class _CharactersPanelState extends State<_CharactersPanel> {
   }
 
   void _reload() {
+    _assetFutures.clear();
     _charactersFuture = _loadCharacters();
+  }
+
+  Future<List<Map<String, dynamic>>> _assetsFor(String characterId) {
+    return _assetFutures.putIfAbsent(characterId, () async {
+      final response = await authController.api.dio.get(
+        'assets',
+        queryParameters: {'character_id': characterId},
+      );
+      if (response.data is! List) return [];
+      return (response.data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    });
   }
 
   Future<List<Map<String, dynamic>>> _loadCharacters() async {
@@ -308,6 +336,60 @@ class _CharactersPanelState extends State<_CharactersPanel> {
     }
   }
 
+
+  Future<void> _uploadReference(String characterId) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final file = result.files.single;
+    final bytes = file.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('File gambar tidak dapat dibaca.')),
+        );
+      }
+      return;
+    }
+    if (bytes.length > 20 * 1024 * 1024) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ukuran gambar maksimum 20 MB.')),
+        );
+      }
+      return;
+    }
+
+    try {
+      final form = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: file.name),
+        'purpose': 'character_reference',
+        'character_id': characterId,
+      });
+      await authController.api.dio.post(
+        'assets/upload',
+        data: form,
+        options: Options(contentType: Headers.multipartFormDataContentType),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto referensi karakter berhasil diunggah.')),
+        );
+        setState(() => _assetFutures.remove(characterId));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_errorMessage(error))),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -333,13 +415,60 @@ class _CharactersPanelState extends State<_CharactersPanel> {
               }
               return Column(
                 children: members.map((member) {
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(member['name']?.toString() ?? 'Tanpa nama'),
-                    subtitle: Text(
-                      member['instrument']?.toString() ?? 'Instrumen belum diatur',
-                    ),
+                  final characterId = member['id']?.toString() ?? '';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(member['name']?.toString() ?? 'Tanpa nama'),
+                        subtitle: Text(
+                          member['instrument']?.toString() ?? 'Instrumen belum diatur',
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Unggah foto referensi',
+                          onPressed: characterId.isEmpty
+                              ? null
+                              : () => _uploadReference(characterId),
+                          icon: const Icon(Icons.add_a_photo_outlined),
+                        ),
+                      ),
+                      if (characterId.isNotEmpty)
+                        FutureBuilder<List<Map<String, dynamic>>>(
+                          future: _assetsFor(characterId),
+                          builder: (context, assetSnapshot) {
+                            final assets = assetSnapshot.data ?? [];
+                            if (assetSnapshot.connectionState ==
+                                ConnectionState.waiting) {
+                              return const LinearProgressIndicator();
+                            }
+                            if (assets.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                left: 42,
+                                bottom: 8,
+                              ),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: assets.map((asset) {
+                                  return Chip(
+                                    avatar: const Icon(
+                                      Icons.image_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      asset['original_filename']?.toString() ??
+                                          'Reference image',
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
                   );
                 }).toList(),
               );
