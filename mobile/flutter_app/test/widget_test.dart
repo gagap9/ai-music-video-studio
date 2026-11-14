@@ -20,7 +20,7 @@ void main() {
       const MaterialApp(home: AuthScreen(isRegister: true)),
     );
 
-    expect(find.text('Buat akun'), findsOneWidget);
+    expect(find.text('Buat akun'), findsNWidgets(2));
     expect(find.byType(TextFormField), findsNWidgets(3));
     expect(find.text('Konfirmasi password'), findsOneWidget);
   });
