@@ -287,7 +287,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'PENTING: foto karakter dan prompt dikirim ke fal.ai untuk membuat klip. '
+                        'PENTING: foto karakter, potongan MP3 terkait, dan prompt dikirim ke fal.ai. '
                         'Setiap klip adalah permintaan berbayar. Biaya bergantung pada tarif akun, model, durasi dan resolusi. '
                         'Aksi ini belum membuat video final gabungan; klip akan dirender '
                         'menjadi satu video pada tahap berikutnya.',
@@ -852,7 +852,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Foto referensi karakter dan prompt dikirim ke fal.ai untuk diproses. '
+              'Foto referensi karakter, potongan MP3 terkait, dan prompt dikirim ke fal.ai. '
               'Setiap scene merupakan permintaan provider berbayar. Hasil tahap ini '
               'masih berupa klip terpisah; penggabungan video dan soundtrack dilakukan '
               'pada tahap rendering.',
