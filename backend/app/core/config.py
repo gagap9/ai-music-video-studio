@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     s3_region: str = "auto"
     s3_url_expiry_seconds: int = 900
 
-    fal_api_key: str | None = None
+    fal_key: str | None = None
     fal_video_model: str = "fal-ai/wan/v2.7/image-to-video"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
