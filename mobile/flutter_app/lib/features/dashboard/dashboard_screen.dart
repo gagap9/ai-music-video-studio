@@ -39,7 +39,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _refresh() async {
     setState(_reload);
     try {
-      await Future.wait([_projectsFuture, _healthFuture]);
+      await Future.wait<Object?>([_projectsFuture, _healthFuture]);
     } catch (_) {
       // Individual panels render their own errors.
     }
