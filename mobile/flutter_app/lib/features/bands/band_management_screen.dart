@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth_controller.dart';
 
@@ -19,7 +19,7 @@ class _BandManagementScreenState extends State<BandManagementScreen> {
     _reload();
   }
 
-  void _reload() => _bandsFuture = _loadBands();
+  void _reload() {\n    _bandsFuture = _loadBands();\n  }
 
   Future<List<Map<String, dynamic>>> _loadBands() async {
     final response = await authController.api.dio.get('bands');
