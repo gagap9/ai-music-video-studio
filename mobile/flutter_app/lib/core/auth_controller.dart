@@ -8,10 +8,14 @@ import 'token_storage.dart';
 enum AuthStatus { initializing, authenticated, unauthenticated }
 
 class AuthController extends ChangeNotifier {
-  AuthController({TokenStorage? storage, ApiClient? api})
-      : _storage = storage ?? TokenStorage(),
-        api = api ?? ApiClient(storage: storage ?? TokenStorage()) {
-    _service = AuthService(this.api, _storage);
+  factory AuthController({TokenStorage? storage, ApiClient? api}) {
+    final resolvedStorage = storage ?? api?.storage ?? TokenStorage();
+    final resolvedApi = api ?? ApiClient(storage: resolvedStorage);
+    return AuthController._(resolvedStorage, resolvedApi);
+  }
+
+  AuthController._(this._storage, this.api) {
+    _service = AuthService(api, _storage);
     _restoreSession();
   }
 
