@@ -195,6 +195,8 @@ class _CharactersPanel extends StatefulWidget {
 }
 
 class _CharactersPanelState extends State<_CharactersPanel> {
+  final Map<String, Future<List<Map<String, dynamic>>>> _assetFutures = {};
+
   String _errorMessage(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
@@ -215,7 +217,21 @@ class _CharactersPanelState extends State<_CharactersPanel> {
   }
 
   void _reload() {
+    _assetFutures.clear();
     _charactersFuture = _loadCharacters();
+  }
+
+  Future<List<Map<String, dynamic>>> _assetsFor(String characterId) {
+    return _assetFutures.putIfAbsent(characterId, () async {
+      final response = await authController.api.dio.get(
+        'assets',
+        queryParameters: {'character_id': characterId},
+      );
+      if (response.data is! List) return [];
+      return (response.data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList();
+    });
   }
 
   Future<List<Map<String, dynamic>>> _loadCharacters() async {
@@ -363,7 +379,7 @@ class _CharactersPanelState extends State<_CharactersPanel> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Foto referensi karakter berhasil diunggah.')),
         );
-        setState(_reload);
+        setState(() => _assetFutures.remove(characterId));
       }
     } catch (error) {
       if (mounted) {
@@ -399,20 +415,60 @@ class _CharactersPanelState extends State<_CharactersPanel> {
               }
               return Column(
                 children: members.map((member) {
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(member['name']?.toString() ?? 'Tanpa nama'),
-                    subtitle: Text(
-                      member['instrument']?.toString() ?? 'Instrumen belum diatur',
-                    ),
-                    trailing: IconButton(
-                      tooltip: 'Unggah foto referensi',
-                      onPressed: member['id'] == null
-                          ? null
-                          : () => _uploadReference(member['id'].toString()),
-                      icon: const Icon(Icons.add_a_photo_outlined),
-                    ),
+                  final characterId = member['id']?.toString() ?? '';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(member['name']?.toString() ?? 'Tanpa nama'),
+                        subtitle: Text(
+                          member['instrument']?.toString() ?? 'Instrumen belum diatur',
+                        ),
+                        trailing: IconButton(
+                          tooltip: 'Unggah foto referensi',
+                          onPressed: characterId.isEmpty
+                              ? null
+                              : () => _uploadReference(characterId),
+                          icon: const Icon(Icons.add_a_photo_outlined),
+                        ),
+                      ),
+                      if (characterId.isNotEmpty)
+                        FutureBuilder<List<Map<String, dynamic>>>(
+                          future: _assetsFor(characterId),
+                          builder: (context, assetSnapshot) {
+                            final assets = assetSnapshot.data ?? [];
+                            if (assetSnapshot.connectionState ==
+                                ConnectionState.waiting) {
+                              return const LinearProgressIndicator();
+                            }
+                            if (assets.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                left: 42,
+                                bottom: 8,
+                              ),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: assets.map((asset) {
+                                  return Chip(
+                                    avatar: const Icon(
+                                      Icons.image_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      asset['original_filename']?.toString() ??
+                                          'Reference image',
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            );
+                          },
+                        ),
+                    ],
                   );
                 }).toList(),
               );
