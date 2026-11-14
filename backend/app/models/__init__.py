@@ -2,6 +2,7 @@ from app.models.user import User
 from app.models.project import Project
 from app.models.band import Band, Character
 from app.models.media import MediaAsset, MusicAnalysis
+from app.models.video import VideoGeneration, VideoScene
 
 __all__ = [
     "User",
@@ -10,4 +11,6 @@ __all__ = [
     "Character",
     "MediaAsset",
     "MusicAnalysis",
+    "VideoGeneration",
+    "VideoScene",
 ]
