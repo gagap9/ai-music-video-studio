@@ -266,6 +266,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
+                        onTap: id.isEmpty ? null : () => context.push('/projects/$id'),
                         leading: const CircleAvatar(
                           child: Icon(Icons.movie_outlined),
                         ),
