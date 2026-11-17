@@ -24,7 +24,7 @@ class VideoGenerationCreate(BaseModel):
     music_analysis_id: str | None = None
     provider: Literal["alibaba", "fal"] | None = None
     scene_duration_seconds: Literal[5, 10, 15] = 5
-    resolution: Literal["480p", "720p", "1080p"] = "720p"
+    resolution: Literal["480p", "720p", "1080p"] = "480p"
     concept_prompt: str | None = Field(default=None, max_length=3000)
     confirm_paid_generation: bool = False
 
