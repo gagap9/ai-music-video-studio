@@ -454,6 +454,7 @@ class RunPodComfyUI:
                         "Connected to private ComfyUI port through SSH tunnel on localhost:%s",
                         local_port,
                     )
+                    self._ensure_wan_models(*endpoint)
                     return
                 last_error = f"ComfyUI health check returned HTTP {response.status_code}."
             except httpx.HTTPError as exc:
@@ -462,6 +463,66 @@ class RunPodComfyUI:
         raise TimeoutError(
             "ComfyUI did not become ready before the start timeout. " + last_error
         )
+
+    def _ensure_wan_models(self, host: str, port: int, username: str) -> None:
+        script_path = (
+            Path(__file__).resolve().parents[2]
+            / "scripts"
+            / "setup_wan22_ti2v_5b.sh"
+        )
+        if not script_path.is_file():
+            raise RuntimeError(
+                "Wan 2.2 model bootstrap script is missing from the backend image."
+            )
+        if not self.ssh_key_path:
+            raise RuntimeError("RunPod SSH private key was not prepared.")
+
+        command = [
+            "ssh",
+            "-i",
+            self.ssh_key_path,
+            "-p",
+            str(port),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "IdentitiesOnly=yes",
+            "-o",
+            "PreferredAuthentications=publickey",
+            "-o",
+            "PasswordAuthentication=no",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "ConnectTimeout=20",
+            "-o",
+            "ServerAliveInterval=30",
+            f"{username}@{host}",
+            "bash -s",
+        ]
+        try:
+            result = subprocess.run(
+                command,
+                input=script_path.read_text(encoding="utf-8"),
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=settings.runpod_comfyui_model_setup_timeout_seconds,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError(
+                "Wan model download exceeded RUNPOD_COMFYUI_MODEL_SETUP_TIMEOUT_SECONDS."
+            ) from exc
+        if result.returncode != 0:
+            output = (result.stdout or "")[-3000:]
+            raise RuntimeError(
+                "Could not prepare Wan 2.2 TI2V 5B model files on the RunPod volume. "
+                + output
+            )
+        logger.info("Wan 2.2 TI2V 5B models are present on the persistent RunPod volume.")
 
     def start(self) -> None:
         self.lock = self.redis.lock(
