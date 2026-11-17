@@ -329,17 +329,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       const SizedBox(height: 4),
                       Text(
                         selectedProvider == 'alibaba'
-                            ? 'Estimasi biaya: US$'
-                                '${estimatedCostWithFullFreeQuota.toStringAsFixed(2)}–US$'
+                            ? 'Estimasi biaya: US\$'
+                                '${estimatedCostWithFullFreeQuota.toStringAsFixed(2)}–US\$'
                                 '${estimatedCostUsd.toStringAsFixed(2)}. Rentang ini mengasumsikan kuota gratis 50 detik masih utuh pada batas bawah, atau tidak tersedia pada batas atas.'
-                            : 'Estimasi biaya klip: sekitar US$'
+                            : 'Estimasi biaya klip: sekitar US\$'
                                 '${estimatedCostUsd.toStringAsFixed(2)}.',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         selectedProvider == 'alibaba'
-                            ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Akun yang memenuhi syarat di Singapura mendapat kuota pengenalan 50 detik yang berlaku 90 hari. Tarif setelah kuota sekitar US$0,015/detik pada 480p atau US$0,036/detik pada 720p. Aktifkan Free Quota Only di konsol untuk menghentikan permintaan saat kuota habis. Musik asli digabungkan pada tahap rendering.'
+                            ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Akun yang memenuhi syarat di Singapura mendapat kuota pengenalan 50 detik yang berlaku 90 hari. Tarif setelah kuota sekitar US\$0,015/detik pada 480p atau US\$0,036/detik pada 720p. Aktifkan Free Quota Only di konsol untuk menghentikan permintaan saat kuota habis. Musik asli digabungkan pada tahap rendering.'
                             : 'Mode premium: foto referensi dan potongan MP3 dikirim ke fal.ai untuk generasi berbasis audio. Perkiraan memakai tarif referensi Wan 2.7; harga akhir mengikuti model dan akun provider.',
                       ),
                       const SizedBox(height: 8),
