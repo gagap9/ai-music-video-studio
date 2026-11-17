@@ -139,6 +139,6 @@ def test_find_video_output_returns_mp4_artifact():
 
 def test_resolution_mapping_and_rejects_unsupported_size():
     assert _resolution_dimensions("480p") == (832, 480)
-    assert _resolution_dimensions("720p") == (1280, 720)
+    assert _resolution_dimensions("720p") == (1280, 704)
     with pytest.raises(ValueError, match="480p or 720p"):
         _resolution_dimensions("1080p")
