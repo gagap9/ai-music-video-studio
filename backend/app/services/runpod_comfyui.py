@@ -28,7 +28,7 @@ from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-RUNPOD_V2_BASE_URL = "https://rest.runpod.io/v2"
+RUNPOD_V2_BASE_URL = "https://api.runpod.io/v2"
 COMFYUI_PORT = 8188
 POD_CACHE_KEY = "ai-music-video-studio:runpod-comfyui:pod-id"
 POD_LOCK_KEY = "ai-music-video-studio:runpod-comfyui:gpu-lock"
@@ -256,14 +256,10 @@ class RunPodComfyUI:
             # Do not expose ComfyUI's unauthenticated HTTP port. The worker
             # reaches localhost:8188 through a private-key-authenticated SSH tunnel.
             "ports": ["22/tcp"],
-            "supportPublicIp": True,
             "startSsh": True,
-            "env": [
-                {
-                    "key": "PUBLIC_KEY",
-                    "value": settings.runpod_ssh_public_key.strip(),
-                }
-            ],
+            "env": {
+                "PUBLIC_KEY": settings.runpod_ssh_public_key.strip(),
+            },
         }
         if settings.runpod_comfyui_network_volume_id:
             body["mounts"] = {
@@ -390,9 +386,9 @@ class RunPodComfyUI:
                 "-o",
                 "PasswordAuthentication=no",
                 "-o",
-                "StrictHostKeyChecking=no",
+                "StrictHostKeyChecking=accept-new",
                 "-o",
-                "UserKnownHostsFile=/dev/null",
+                "UserKnownHostsFile=/root/.ssh/known_hosts",
                 "-o",
                 "ExitOnForwardFailure=yes",
                 "-o",
@@ -492,7 +488,7 @@ class RunPodComfyUI:
             "-o",
             "PasswordAuthentication=no",
             "-o",
-            "StrictHostKeyChecking=no",
+            "StrictHostKeyChecking=accept-new",
             "-o",
             "UserKnownHostsFile=/dev/null",
             "-o",
