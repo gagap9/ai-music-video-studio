@@ -2,6 +2,7 @@ import logging
 import os
 import subprocess
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from app.core.config import settings
 from app.core.database import SessionLocal
 from app.models.media import MediaAsset
 from app.models.video import VideoGeneration, VideoScene
+from app.services.alibaba_video import AlibabaVideoProvider
 from app.services.object_storage import ObjectStorage
 from app.tasks.celery_app import celery_app
 
@@ -48,6 +50,93 @@ def _download_video(url: str) -> tuple[str, int]:
         raise
 
 
+def _generate_with_fal(
+    *,
+    image_path: str,
+    music_path: str,
+    scene: VideoScene,
+    generation: VideoGeneration,
+) -> tuple[str, dict]:
+    os.environ["FAL_KEY"] = settings.fal_key or ""
+    image_url = fal_client.upload_file(image_path)
+
+    audio_fd, audio_segment_path = tempfile.mkstemp(
+        prefix=f"scene-{scene.sequence:03d}-",
+        suffix=".mp3",
+    )
+    os.close(audio_fd)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y",
+                "-ss", str(scene.start_seconds),
+                "-i", music_path,
+                "-t", str(scene.duration_seconds),
+                "-vn", "-ac", "2", "-ar", "44100", "-b:a", "192k",
+                audio_segment_path,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            timeout=180,
+        )
+        audio_size = Path(audio_segment_path).stat().st_size
+        if audio_size == 0 or audio_size > 15 * 1024 * 1024:
+            raise RuntimeError(
+                f"Driving audio for scene {scene.sequence} is empty or exceeds 15 MB."
+            )
+        audio_url = fal_client.upload_file(audio_segment_path)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError) as exc:
+        raise RuntimeError(
+            f"Could not extract the music segment for scene {scene.sequence}."
+        ) from exc
+    finally:
+        Path(audio_segment_path).unlink(missing_ok=True)
+
+    result = fal_client.subscribe(
+        generation.model_id,
+        arguments={
+            "prompt": scene.prompt,
+            "image_url": image_url,
+            "audio_url": audio_url,
+            "resolution": generation.resolution,
+            "duration": scene.duration_seconds,
+            "negative_prompt": NEGATIVE_PROMPT,
+            "enable_prompt_expansion": True,
+            "enable_safety_checker": True,
+        },
+    )
+    video_data = result.get("video") if isinstance(result, dict) else None
+    video_url = video_data.get("url") if isinstance(video_data, dict) else None
+    if not video_url:
+        raise RuntimeError(f"fal.ai returned no clip for scene {scene.sequence}.")
+    return video_url, result if isinstance(result, dict) else {}
+
+
+def _generate_with_alibaba(
+    *,
+    image_path: str,
+    scene: VideoScene,
+    generation: VideoGeneration,
+) -> tuple[str, dict]:
+    if not settings.alibaba_api_key:
+        raise RuntimeError("ALIBABA_API_KEY is not configured on the backend worker.")
+    provider = AlibabaVideoProvider(
+        api_key=settings.alibaba_api_key,
+        base_url=settings.alibaba_video_base_url,
+        poll_interval_seconds=settings.alibaba_poll_interval_seconds,
+        max_wait_seconds=settings.alibaba_max_wait_seconds,
+    )
+    result = provider.generate(
+        image_path=image_path,
+        prompt=scene.prompt,
+        resolution=generation.resolution,
+        model_id=generation.model_id,
+        negative_prompt=NEGATIVE_PROMPT,
+    )
+    return result["video_url"], result
+
+
 @celery_app.task(
     bind=True,
     name="app.tasks.video_generation.generate_video_job",
@@ -68,10 +157,13 @@ def generate_video_job(self, generation_id: str) -> None:
             return
         if generation.status == "completed":
             return
-        if not settings.fal_key:
+        if generation.provider == "alibaba" and not settings.alibaba_api_key:
+            raise RuntimeError("ALIBABA_API_KEY is not configured on the backend worker.")
+        if generation.provider == "fal" and not settings.fal_key:
             raise RuntimeError("FAL_KEY is not configured on the backend worker.")
+        if generation.provider not in {"alibaba", "fal"}:
+            raise RuntimeError(f"Unsupported video provider: {generation.provider}")
 
-        os.environ["FAL_KEY"] = settings.fal_key
         generation.status = "processing"
         generation.error_message = None
         db.commit()
@@ -85,9 +177,11 @@ def generate_video_job(self, generation_id: str) -> None:
         if music_asset is None:
             raise RuntimeError("Source music track is missing.")
 
-        music_path, delete_music = storage.materialize(music_asset.storage_key)
-        if delete_music:
-            temp_paths.append(music_path)
+        music_path: str | None = None
+        if generation.provider == "fal":
+            music_path, delete_music = storage.materialize(music_asset.storage_key)
+            if delete_music:
+                temp_paths.append(music_path)
 
         scenes = (
             db.query(VideoScene)
@@ -117,68 +211,21 @@ def generate_video_job(self, generation_id: str) -> None:
             if delete_image:
                 temp_paths.append(image_path)
 
-            image_url = fal_client.upload_file(image_path)
-
-            # Extract the exact music interval for this clip. Wan 2.7 accepts
-            # a 2-30 second MP3/WAV driving-audio input (max 15 MB).
-            audio_fd, audio_segment_path = tempfile.mkstemp(
-                prefix=f"scene-{scene.sequence:03d}-",
-                suffix=".mp3",
-            )
-            os.close(audio_fd)
-            temp_paths.append(audio_segment_path)
-            try:
-                subprocess.run(
-                    [
-                        "ffmpeg",
-                        "-y",
-                        "-ss",
-                        str(scene.start_seconds),
-                        "-i",
-                        music_path,
-                        "-t",
-                        str(scene.duration_seconds),
-                        "-vn",
-                        "-ac",
-                        "2",
-                        "-ar",
-                        "44100",
-                        "-b:a",
-                        "192k",
-                        audio_segment_path,
-                    ],
-                    check=True,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.PIPE,
-                    timeout=180,
+            if generation.provider == "alibaba":
+                video_url, result = _generate_with_alibaba(
+                    image_path=image_path,
+                    scene=scene,
+                    generation=generation,
                 )
-            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError) as exc:
-                raise RuntimeError(
-                    f"Could not extract the music segment for scene {scene.sequence}."
-                ) from exc
-
-            audio_size = Path(audio_segment_path).stat().st_size
-            if audio_size == 0 or audio_size > 15 * 1024 * 1024:
-                raise RuntimeError(
-                    f"Driving audio for scene {scene.sequence} is empty or exceeds 15 MB."
+            else:
+                if music_path is None:
+                    raise RuntimeError("Source music could not be prepared for fal.ai.")
+                video_url, result = _generate_with_fal(
+                    image_path=image_path,
+                    music_path=music_path,
+                    scene=scene,
+                    generation=generation,
                 )
-            audio_url = fal_client.upload_file(audio_segment_path)
-
-            arguments = {
-                "prompt": scene.prompt,
-                "image_url": image_url,
-                "audio_url": audio_url,
-                "resolution": generation.resolution,
-                "duration": scene.duration_seconds,
-                "negative_prompt": NEGATIVE_PROMPT,
-                "enable_prompt_expansion": True,
-                "enable_safety_checker": True,
-            }
-            result = fal_client.subscribe(generation.model_id, arguments=arguments)
-            video_data = result.get("video") if isinstance(result, dict) else None
-            video_url = video_data.get("url") if isinstance(video_data, dict) else None
-            if not video_url:
-                raise RuntimeError(f"Video provider returned no clip for scene {scene.sequence}.")
 
             output_path, size_bytes = _download_video(video_url)
             temp_paths.append(output_path)
@@ -201,14 +248,15 @@ def generate_video_job(self, generation_id: str) -> None:
             db.flush()
 
             scene.generated_asset_id = output_asset.id
+            scene.provider_request_id = (
+                str(result.get("task_id") or "")[:120] or None
+            )
             scene.status = "completed"
             scene.result_json = {
                 "provider": generation.provider,
                 "model_id": generation.model_id,
-                "seed": result.get("seed") if isinstance(result, dict) else None,
-                "actual_prompt": (
-                    result.get("actual_prompt") if isinstance(result, dict) else None
-                ),
+                "actual_prompt": result.get("actual_prompt"),
+                "usage": result.get("usage"),
             }
             generation.completed_scenes = (
                 db.query(VideoScene)
