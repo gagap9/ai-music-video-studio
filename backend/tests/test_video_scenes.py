@@ -42,3 +42,9 @@ def test_prompt_includes_character_instrument_and_frame():
     assert "guitar" in prompt
     assert "120 BPM" in prompt
     assert "15.0 seconds" in prompt
+
+def test_fixed_five_second_provider_covers_track_and_keeps_full_clip_duration():
+    scenes = build_scene_schedule(12.3, 5, fixed_provider_duration=True)
+    assert [scene["start_seconds"] for scene in scenes] == [0, 5, 10]
+    assert [scene["end_seconds"] for scene in scenes] == [5, 10, pytest.approx(12.3)]
+    assert [scene["duration_seconds"] for scene in scenes] == [5, 5, 5]
