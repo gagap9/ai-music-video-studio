@@ -64,8 +64,9 @@ class Settings(BaseSettings):
     runpod_comfyui_video_node_id: str | None = "55"
     runpod_comfyui_sampler_node_id: str | None = "3"
     runpod_comfyui_create_video_node_id: str | None = "57"
-    runpod_comfyui_cost_per_hour: float = 0.69
-    runpod_comfyui_estimated_seconds_per_5s_clip: int = 75
+    runpod_comfyui_cost_per_hour: float = 0.89
+    runpod_comfyui_estimated_seconds_per_5s_clip: int = 240
+    runpod_comfyui_cold_start_billable_seconds: int = 600
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
