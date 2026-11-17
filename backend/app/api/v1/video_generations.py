@@ -120,7 +120,7 @@ def _resolve_provider(provider: str | None) -> tuple[str, str]:
             raise HTTPException(
                 status_code=503,
                 detail=(
-                    "ComfyUI workflow is missing. Configure COMFYUI_WORKFLOW_PATH "
+                    "ComfyUI workflow is missing. Configure RUNPOD_COMFYUI_WORKFLOW_PATH "
                     "with an API-format Wan image-to-video workflow."
                 ),
             )
@@ -160,7 +160,12 @@ def create_video_generation(
                 status_code=422,
                 detail="RunPod ComfyUI workflow currently supports 480p or 720p.",
             )
-        effective_scene_duration = payload.scene_duration_seconds
+        if payload.scene_duration_seconds != 5:
+            raise HTTPException(
+                status_code=422,
+                detail="The bundled Wan 2.2 TI2V 5B workflow generates five-second clips.",
+            )
+        effective_scene_duration = 5
         fixed_provider_duration = False
     else:
         if payload.resolution not in {"720p", "1080p"}:
