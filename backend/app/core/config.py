@@ -53,9 +53,9 @@ class Settings(BaseSettings):
     runpod_comfyui_poll_interval_seconds: int = 5
     runpod_comfyui_lock_timeout_seconds: int = 21600
     runpod_comfyui_lock_wait_seconds: int = 60
-    runpod_comfyui_fps: int = 16
+    runpod_comfyui_fps: int = 24
     runpod_comfyui_model: str = "wan2.2-ti2v-5b"
-    runpod_comfyui_workflow_path: str | None = None
+    runpod_comfyui_workflow_path: str = "/app/workflows/wan22_ti2v_5b_api.json"
     runpod_comfyui_image_node_id: str | None = None
     runpod_comfyui_positive_prompt_node_id: str | None = "6"
     runpod_comfyui_negative_prompt_node_id: str | None = "7"
