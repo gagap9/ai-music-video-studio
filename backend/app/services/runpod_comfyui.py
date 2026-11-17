@@ -63,6 +63,8 @@ def build_comfyui_api_workflow(
     positive_prompt_node_id: str | None = None,
     negative_prompt_node_id: str | None = None,
     video_node_id: str | None = None,
+    sampler_node_id: str | None = None,
+    create_video_node_id: str | None = None,
 ) -> dict[str, Any]:
     """Inject scene values into a ComfyUI API-format workflow.
 
@@ -133,6 +135,10 @@ def build_comfyui_api_workflow(
         node["inputs"].update(
             {"width": width, "height": height, "length": frames}
         )
+    if sampler_node_id:
+        set_input(sampler_node_id, "seed", seed)
+    if create_video_node_id:
+        set_input(create_video_node_id, "fps", fps)
 
     unresolved: list[str] = []
 
@@ -399,6 +405,8 @@ class RunPodComfyUI:
             positive_prompt_node_id=settings.runpod_comfyui_positive_prompt_node_id,
             negative_prompt_node_id=settings.runpod_comfyui_negative_prompt_node_id,
             video_node_id=settings.runpod_comfyui_video_node_id,
+            sampler_node_id=settings.runpod_comfyui_sampler_node_id,
+            create_video_node_id=settings.runpod_comfyui_create_video_node_id,
         )
 
         submitted = self.comfy.post(
