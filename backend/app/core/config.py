@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Redis, and stopped after each job. A network volume can preserve models
     # if the Pod itself must later be replaced.
     runpod_api_key: str | None = None
+    runpod_ssh_public_key: str | None = None
+    runpod_ssh_private_key: str | None = None
     runpod_comfyui_pod_id: str | None = None
     runpod_comfyui_template_id: str = "cw3nka7d08"
     runpod_comfyui_gpu_type: str = "NVIDIA GeForce RTX 4090"
@@ -46,7 +48,6 @@ class Settings(BaseSettings):
     runpod_comfyui_pod_name: str = "ai-music-video-studio-comfyui"
     runpod_comfyui_network_volume_id: str | None = None
     runpod_comfyui_volume_mount_path: str = "/workspace"
-    runpod_comfyui_base_url: str | None = None
     runpod_comfyui_stop_after_job: bool = True
     runpod_comfyui_start_timeout_seconds: int = 900
     runpod_comfyui_job_timeout_seconds: int = 3600
