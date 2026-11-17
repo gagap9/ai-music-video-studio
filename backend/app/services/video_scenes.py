@@ -4,34 +4,46 @@ import math
 def build_scene_schedule(
     total_duration_seconds: float,
     scene_duration_seconds: int,
+    *,
+    fixed_provider_duration: bool = False,
 ) -> list[dict[str, float | int]]:
     """Split a track into provider-supported clips while covering its full timeline."""
     if not math.isfinite(total_duration_seconds) or total_duration_seconds < 2:
         raise ValueError("The analyzed music track must be at least 2 seconds long.")
     if scene_duration_seconds not in (5, 10, 15):
         raise ValueError("Scene duration must be 5, 10, or 15 seconds.")
+    if fixed_provider_duration and scene_duration_seconds != 5:
+        raise ValueError("This provider generates fixed five-second clips.")
 
     scenes: list[dict[str, float | int]] = []
     cursor = 0.0
     sequence = 1
 
     while cursor < total_duration_seconds:
-        remaining = total_duration_seconds - cursor
-        if remaining < 2:
-            # The provider does not accept a clip shorter than two seconds.
-            # Start the final clip slightly earlier; the final render will trim overlaps.
-            cursor = max(0.0, total_duration_seconds - 2.0)
-            clip_duration = 2
+        if fixed_provider_duration:
+            # Alibaba Wan 2.2 I2V Flash always generates 5 seconds. The final
+            # renderer trims the overhang to end_seconds - start_seconds.
+            generated_duration = scene_duration_seconds
+            end = min(total_duration_seconds, cursor + generated_duration)
         else:
-            clip_duration = min(scene_duration_seconds, max(2, math.ceil(remaining)))
+            remaining = total_duration_seconds - cursor
+            if remaining < 2:
+                # The provider does not accept a clip shorter than two seconds.
+                # Start the final clip slightly earlier; the final render will trim overlaps.
+                cursor = max(0.0, total_duration_seconds - 2.0)
+                remaining = total_duration_seconds - cursor
+            generated_duration = min(
+                scene_duration_seconds,
+                max(2, math.ceil(remaining)),
+            )
+            end = min(total_duration_seconds, cursor + generated_duration)
 
-        end = min(total_duration_seconds, cursor + clip_duration)
         scenes.append(
             {
                 "sequence": sequence,
                 "start_seconds": round(cursor, 3),
                 "end_seconds": round(end, 3),
-                "duration_seconds": int(clip_duration),
+                "duration_seconds": int(generated_duration),
             }
         )
         sequence += 1
