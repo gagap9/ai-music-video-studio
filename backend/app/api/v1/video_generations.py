@@ -22,8 +22,9 @@ router = APIRouter(tags=["Video Generation"])
 class VideoGenerationCreate(BaseModel):
     music_asset_id: str
     music_analysis_id: str | None = None
-    scene_duration_seconds: Literal[5, 10, 15] = 10
-    resolution: Literal["720p", "1080p"] = "720p"
+    provider: Literal["alibaba", "fal"] | None = None
+    scene_duration_seconds: Literal[5, 10, 15] = 5
+    resolution: Literal["480p", "720p", "1080p"] = "720p"
     concept_prompt: str | None = Field(default=None, max_length=3000)
     confirm_paid_generation: bool = False
 
@@ -84,10 +85,29 @@ def _require_paid_confirmation(confirmed: bool) -> None:
         raise HTTPException(
             status_code=428,
             detail=(
-                "This operation sends paid requests to fal.ai. Set "
-                "confirm_paid_generation=true to authorize provider charges."
+                "Video generation can incur provider charges. Set "
+                "confirm_paid_generation=true to authorize the selected provider."
             ),
         )
+
+
+def _resolve_provider(provider: str | None) -> tuple[str, str]:
+    selected = (provider or settings.video_default_provider).strip().lower()
+    if selected == "alibaba":
+        if not settings.alibaba_api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Alibaba Cloud is not configured. Set ALIBABA_API_KEY on the backend API and worker.",
+            )
+        return selected, settings.alibaba_video_model
+    if selected == "fal":
+        if not settings.fal_key:
+            raise HTTPException(
+                status_code=503,
+                detail="fal.ai is not configured. Set FAL_KEY on the backend API and worker.",
+            )
+        return selected, settings.fal_video_model
+    raise HTTPException(status_code=422, detail="Unsupported video provider.")
 
 
 @router.post(
@@ -102,11 +122,28 @@ def create_video_generation(
     user: User = Depends(get_current_user),
 ):
     _require_paid_confirmation(payload.confirm_paid_generation)
-    if not settings.fal_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Video provider is not configured. Set FAL_KEY on the backend API and worker.",
-        )
+    provider, model_id = _resolve_provider(payload.provider)
+    if provider == "alibaba":
+        if payload.resolution not in {"480p", "720p"}:
+            raise HTTPException(
+                status_code=422,
+                detail="Alibaba Wan 2.2 I2V Flash supports 480p or 720p.",
+            )
+        if payload.scene_duration_seconds != 5:
+            raise HTTPException(
+                status_code=422,
+                detail="Alibaba Wan 2.2 I2V Flash generates fixed five-second clips.",
+            )
+        effective_scene_duration = 5
+        fixed_provider_duration = True
+    else:
+        if payload.resolution not in {"720p", "1080p"}:
+            raise HTTPException(
+                status_code=422,
+                detail="fal.ai Wan 2.7 supports 720p or 1080p in this application.",
+            )
+        effective_scene_duration = payload.scene_duration_seconds
+        fixed_provider_duration = False
 
     project = db.query(Project).filter(
         Project.id == project_id, Project.user_id == user.id
@@ -142,7 +179,11 @@ def create_video_generation(
 
     duration = analysis.result_json.get("duration_seconds")
     try:
-        schedule = build_scene_schedule(float(duration), payload.scene_duration_seconds)
+        schedule = build_scene_schedule(
+            float(duration),
+            effective_scene_duration,
+            fixed_provider_duration=fixed_provider_duration,
+        )
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -202,11 +243,11 @@ def create_video_generation(
         project_id=project.id,
         music_asset_id=music_asset.id,
         music_analysis_id=analysis.id,
-        provider="fal",
-        model_id=settings.fal_video_model,
+        provider=provider,
+        model_id=model_id,
         status="queued",
         resolution=payload.resolution,
-        scene_duration_seconds=payload.scene_duration_seconds,
+        scene_duration_seconds=effective_scene_duration,
         total_duration_seconds=float(duration),
         total_scenes=len(schedule),
     )
@@ -326,13 +367,8 @@ def retry_video_generation(
     user: User = Depends(get_current_user),
 ):
     _require_paid_confirmation(payload.confirm_paid_generation)
-    if not settings.fal_key:
-        raise HTTPException(
-            status_code=503,
-            detail="Video provider is not configured. Set FAL_KEY on the backend API and worker.",
-        )
-
     generation = _get_owned_generation(db, user, generation_id)
+    _resolve_provider(generation.provider)
     if generation.status != "failed":
         raise HTTPException(
             status_code=409,
