@@ -210,6 +210,7 @@ class RunPodComfyUI:
         self.pod_id: str | None = None
         self.base_url: str | None = None
         self.started = False
+        self.closed = False
         self.dynamic_pod = not bool(settings.runpod_comfyui_pod_id)
 
     def _api_request(
@@ -442,12 +443,6 @@ class RunPodComfyUI:
             )
 
         output_file = _find_video_output(history_entry)
-        downloaded = self.comfy.get(
-            "/view",
-            params=output_file,
-            timeout=300.0,
-        )
-        downloaded.raise_for_status()
         output_fd, output_path = tempfile.mkstemp(
             prefix=f"comfyui-scene-{sequence:03d}-",
             suffix=Path(output_file["filename"]).suffix.lower(),
@@ -456,13 +451,20 @@ class RunPodComfyUI:
         limit = settings.max_generated_video_mb * 1024 * 1024
         try:
             with os.fdopen(output_fd, "wb") as target:
-                for chunk in downloaded.iter_bytes():
-                    total += len(chunk)
-                    if total > limit:
-                        raise RuntimeError(
-                            "ComfyUI output exceeds the configured generated-video size limit."
-                        )
-                    target.write(chunk)
+                with self.comfy.stream(
+                    "GET",
+                    "/view",
+                    params=output_file,
+                    timeout=300.0,
+                ) as downloaded:
+                    downloaded.raise_for_status()
+                    for chunk in downloaded.iter_bytes():
+                        total += len(chunk)
+                        if total > limit:
+                            raise RuntimeError(
+                                "ComfyUI output exceeds the configured generated-video size limit."
+                            )
+                        target.write(chunk)
             if total == 0:
                 raise RuntimeError("ComfyUI returned an empty video file.")
         except Exception:
@@ -478,8 +480,15 @@ class RunPodComfyUI:
         }
 
     def stop(self) -> None:
+        if self.closed:
+            return
         try:
-            if self.started and self.pod_id and settings.runpod_comfyui_stop_after_job:
+            if (
+                self.started
+                and self.pod_id
+                and settings.runpod_comfyui_stop_after_job
+                and not self.api.is_closed
+            ):
                 self._api_request(
                     "POST",
                     f"/pods/{quote(self.pod_id, safe='')}/action",
@@ -489,17 +498,21 @@ class RunPodComfyUI:
         except Exception:
             logger.exception("Could not stop RunPod ComfyUI Pod %s", self.pod_id)
         finally:
+            self.started = False
             if self.comfy:
                 self.comfy.close()
                 self.comfy = None
-            if self.api:
+            if not self.api.is_closed:
                 self.api.close()
             if self.lock:
                 try:
                     self.lock.release()
                 except LockError:
                     logger.warning("RunPod ComfyUI GPU lock had already expired.")
+                finally:
+                    self.lock = None
             self.redis.close()
+            self.closed = True
 
 
 def _resolution_dimensions(resolution: str) -> tuple[int, int]:
