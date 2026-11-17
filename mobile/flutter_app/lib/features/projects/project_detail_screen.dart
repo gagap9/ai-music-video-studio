@@ -184,7 +184,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       }
 
       var selectedAssetId = tracks.first['id'].toString();
-      var selectedProvider = 'alibaba';
+      var selectedProvider = 'comfyui';
       var sceneDuration = 5;
       var resolution = '480p';
       final conceptController = TextEditingController(
@@ -210,8 +210,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             final generatedSeconds = sceneCount * sceneDuration;
             final ratePerSecond = selectedProvider == 'alibaba'
                 ? (resolution == '480p' ? 0.015 : 0.036)
-                : (resolution == '1080p' ? 0.15 : 0.10);
-            final estimatedCostUsd = generatedSeconds * ratePerSecond;
+                : selectedProvider == 'fal'
+                    ? (resolution == '1080p' ? 0.15 : 0.10)
+                    : 0.0;
+            const runpodCostPerHour = 0.69;
+            const runpodSecondsPerClip = 75;
+            final estimatedGpuMinutes = selectedProvider == 'comfyui'
+                ? (sceneCount * runpodSecondsPerClip) / 60
+                : 0.0;
+            final estimatedCostUsd = selectedProvider == 'comfyui'
+                ? (sceneCount * runpodSecondsPerClip / 3600) * runpodCostPerHour
+                : generatedSeconds * ratePerSecond;
             final estimatedCostWithFullFreeQuota = selectedProvider == 'alibaba'
                 ? (generatedSeconds > 50 ? (generatedSeconds - 50) * ratePerSecond : 0.0)
                 : estimatedCostUsd;
@@ -250,8 +259,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                         decoration: const InputDecoration(labelText: 'Penyedia cloud'),
                         items: const [
                           DropdownMenuItem(
+                            value: 'comfyui',
+                            child: Text('ComfyUI + RunPod GPU Cloud'),
+                          ),
+                          DropdownMenuItem(
                             value: 'alibaba',
-                            child: Text('Ekonomis — Alibaba Wan 2.2 Flash'),
+                            child: Text('Cadangan hemat — Alibaba Wan 2.2'),
                           ),
                           DropdownMenuItem(
                             value: 'fal',
@@ -262,7 +275,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                           if (value != null) {
                             setDialogState(() {
                               selectedProvider = value;
-                              if (value == 'alibaba') {
+                              if (value == 'comfyui' || value == 'alibaba') {
                                 sceneDuration = 5;
                                 if (resolution == '1080p') resolution = '720p';
                               } else if (resolution == '480p') {
@@ -278,9 +291,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Durasi setiap klip',
                         ),
-                        items: (selectedProvider == 'alibaba'
-                                ? const [5]
-                                : const [5, 10, 15])
+                        items: (selectedProvider == 'fal'
+                                ? const [5, 10, 15]
+                                : const [5])
                             .map((value) => DropdownMenuItem(
                                   value: value,
                                   child: Text('$value detik'),
@@ -296,9 +309,9 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       DropdownButtonFormField<String>(
                         initialValue: resolution,
                         decoration: const InputDecoration(labelText: 'Resolusi klip'),
-                        items: (selectedProvider == 'alibaba'
-                                ? const ['480p', '720p']
-                                : const ['720p', '1080p'])
+                        items: (selectedProvider == 'fal'
+                                ? const ['720p', '1080p']
+                                : const ['480p', '720p'])
                             .map((value) => DropdownMenuItem(
                                   value: value,
                                   child: Text(value),
@@ -328,19 +341,25 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        selectedProvider == 'alibaba'
-                            ? 'Estimasi biaya: US\$'
-                                '${estimatedCostWithFullFreeQuota.toStringAsFixed(2)}–US\$'
-                                '${estimatedCostUsd.toStringAsFixed(2)}. Rentang ini mengasumsikan kuota gratis 50 detik masih utuh pada batas bawah, atau tidak tersedia pada batas atas.'
-                            : 'Estimasi biaya klip: sekitar US\$'
-                                '${estimatedCostUsd.toStringAsFixed(2)}.',
+                        selectedProvider == 'comfyui'
+                            ? 'Estimasi GPU: sekitar US\$'
+                                '${estimatedCostUsd.toStringAsFixed(2)} '
+                                '(sekitar ${estimatedGpuMinutes.toStringAsFixed(0)} menit GPU; perkiraan awal).'
+                            : selectedProvider == 'alibaba'
+                                ? 'Estimasi biaya: US\$'
+                                    '${estimatedCostWithFullFreeQuota.toStringAsFixed(2)}–US\$'
+                                    '${estimatedCostUsd.toStringAsFixed(2)}. Rentang ini mengasumsikan kuota gratis 50 detik masih utuh pada batas bawah, atau tidak tersedia pada batas atas.'
+                                : 'Estimasi biaya klip: sekitar US\$'
+                                    '${estimatedCostUsd.toStringAsFixed(2)}.',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        selectedProvider == 'alibaba'
-                            ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Akun yang memenuhi syarat di Singapura mendapat kuota pengenalan 50 detik yang berlaku 90 hari. Tarif setelah kuota sekitar US\$0,015/detik pada 480p atau US\$0,036/detik pada 720p. Aktifkan Free Quota Only di konsol untuk menghentikan permintaan saat kuota habis. Musik asli digabungkan pada tahap rendering.'
-                            : 'Mode premium: foto referensi dan potongan MP3 dikirim ke fal.ai untuk generasi berbasis audio. Perkiraan memakai tarif referensi Wan 2.7; harga akhir mengikuti model dan akun provider.',
+                        selectedProvider == 'comfyui'
+                            ? 'Mode ComfyUI cloud: GPU RunPod dinyalakan saat antrean diproses dan dihentikan setelah selesai. Foto referensi dan prompt dikirim ke ComfyUI; MP3 asli tidak dikirim ke GPU dan akan dipasang saat rendering final. Estimasi memakai RTX 4090 US\$0,69/jam dan asumsi 75 detik per klip 5 detik. Waktu boot, pemuatan model, retry, dan penyimpanan persisten dapat menambah biaya. Gerak tidak dikondisikan langsung oleh audio.'
+                            : selectedProvider == 'alibaba'
+                                ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Akun yang memenuhi syarat di Singapura mendapat kuota pengenalan 50 detik yang berlaku 90 hari. Tarif setelah kuota sekitar US\$0,015/detik pada 480p atau US\$0,036/detik pada 720p. Aktifkan Free Quota Only di konsol untuk menghentikan permintaan saat kuota habis. Musik asli digabungkan pada tahap rendering.'
+                                : 'Mode premium: foto referensi dan potongan MP3 dikirim ke fal.ai untuk generasi berbasis audio. Perkiraan memakai tarif referensi Wan 2.7; harga akhir mengikuti model dan akun provider.',
                       ),
                       const SizedBox(height: 8),
                       const Text(
