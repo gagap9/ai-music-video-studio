@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     runpod_comfyui_stop_after_job: bool = True
     runpod_comfyui_start_timeout_seconds: int = 900
     runpod_comfyui_job_timeout_seconds: int = 3600
+    runpod_comfyui_model_setup_timeout_seconds: int = 3600
     runpod_comfyui_poll_interval_seconds: int = 5
     runpod_comfyui_lock_timeout_seconds: int = 21600
     runpod_comfyui_lock_wait_seconds: int = 60
