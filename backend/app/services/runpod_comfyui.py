@@ -11,6 +11,8 @@ import json
 import logging
 import mimetypes
 import os
+import socket
+import subprocess
 import tempfile
 import time
 import uuid
@@ -205,6 +207,11 @@ class RunPodComfyUI:
     def __init__(self) -> None:
         if not settings.runpod_api_key:
             raise RuntimeError("RUNPOD_API_KEY is not configured on the worker.")
+        if not settings.runpod_ssh_public_key or not settings.runpod_ssh_private_key:
+            raise RuntimeError(
+                "RUNPOD_SSH_PUBLIC_KEY and RUNPOD_SSH_PRIVATE_KEY are required "
+                "to keep the ComfyUI HTTP port private."
+            )
         self.redis = Redis.from_url(settings.redis_url, decode_responses=True)
         self.api = httpx.Client(
             base_url=RUNPOD_V2_BASE_URL,
@@ -215,6 +222,8 @@ class RunPodComfyUI:
         self.lock = None
         self.pod_id: str | None = None
         self.base_url: str | None = None
+        self.ssh_process: subprocess.Popen | None = None
+        self.ssh_key_path: str | None = None
         self.started = False
         self.closed = False
         self.dynamic_pod = not bool(settings.runpod_comfyui_pod_id)
@@ -244,8 +253,17 @@ class RunPodComfyUI:
             "templateId": settings.runpod_comfyui_template_id,
             "cloud": settings.runpod_comfyui_cloud.upper(),
             "gpu": gpu,
-            "ports": [f"{COMFYUI_PORT}/http"],
-            "startSsh": False,
+            # Do not expose ComfyUI's unauthenticated HTTP port. The worker
+            # reaches localhost:8188 through a private-key-authenticated SSH tunnel.
+            "ports": ["22/tcp"],
+            "supportPublicIp": True,
+            "startSsh": True,
+            "env": [
+                {
+                    "key": "PUBLIC_KEY",
+                    "value": settings.runpod_ssh_public_key.strip(),
+                }
+            ],
         }
         if settings.runpod_comfyui_network_volume_id:
             body["mounts"] = {
@@ -297,27 +315,145 @@ class RunPodComfyUI:
             )
         self.started = True
 
+    @staticmethod
+    def _ssh_endpoint(pod: dict[str, Any]) -> tuple[str, int, str] | None:
+        ssh = pod.get("ssh") or {}
+        direct = ssh.get("direct") or {}
+        if direct.get("host") and direct.get("port"):
+            return (
+                str(direct["host"]),
+                int(direct["port"]),
+                str(direct.get("username") or "root"),
+            )
+
+        runtime = pod.get("runtime") or {}
+        for mapping in runtime.get("ports") or []:
+            if not isinstance(mapping, dict):
+                continue
+            private_port = mapping.get("privatePort") or mapping.get("port")
+            public_port = mapping.get("publicPort")
+            host = mapping.get("ip") or pod.get("publicIp")
+            if str(private_port) == "22" and host and public_port:
+                return str(host), int(public_port), "root"
+
+        port_mappings = pod.get("portMappings") or {}
+        ssh_port = port_mappings.get("22")
+        if isinstance(ssh_port, dict):
+            host = ssh_port.get("ip") or pod.get("publicIp")
+            port = ssh_port.get("publicPort") or ssh_port.get("port")
+            if host and port:
+                return str(host), int(port), "root"
+        if isinstance(ssh_port, list) and ssh_port:
+            ssh_port = ssh_port[0]
+        if isinstance(ssh_port, int) and pod.get("publicIp"):
+            return str(pod["publicIp"]), ssh_port, "root"
+        return None
+
+    @staticmethod
+    def _free_local_port() -> int:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            return int(sock.getsockname()[1])
+
+    def _open_ssh_tunnel(self, host: str, port: int, username: str) -> int:
+        private_key = (settings.runpod_ssh_private_key or "").replace("\\n", "\n").strip()
+        if not private_key:
+            raise RuntimeError("RUNPOD_SSH_PRIVATE_KEY is empty.")
+        key_file = tempfile.NamedTemporaryFile(
+            prefix="runpod-comfyui-ssh-",
+            suffix=".key",
+            delete=False,
+            mode="w",
+            encoding="utf-8",
+        )
+        self.ssh_key_path = key_file.name
+        try:
+            os.chmod(self.ssh_key_path, 0o600)
+            key_file.write(private_key + "\n")
+            key_file.close()
+            local_port = self._free_local_port()
+            command = [
+                "ssh",
+                "-N",
+                "-L",
+                f"127.0.0.1:{local_port}:127.0.0.1:{COMFYUI_PORT}",
+                "-i",
+                self.ssh_key_path,
+                "-p",
+                str(port),
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-o",
+                "PreferredAuthentications=publickey",
+                "-o",
+                "PasswordAuthentication=no",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/dev/null",
+                "-o",
+                "ExitOnForwardFailure=yes",
+                "-o",
+                "ConnectTimeout=20",
+                "-o",
+                "ServerAliveInterval=30",
+                f"{username}@{host}",
+            ]
+            self.ssh_process = subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            self.base_url = f"http://127.0.0.1:{local_port}"
+            self.comfy = httpx.Client(
+                base_url=self.base_url,
+                timeout=httpx.Timeout(300.0, connect=10.0),
+                follow_redirects=False,
+            )
+            return local_port
+        except Exception:
+            key_file.close()
+            raise
+
     def _wait_for_comfyui(self) -> None:
         if not self.pod_id:
             raise RuntimeError("RunPod Pod ID is unavailable.")
-        if settings.runpod_comfyui_base_url:
-            base_url = settings.runpod_comfyui_base_url.rstrip("/")
-        else:
-            base_url = (
-                f"https://{self.pod_id}-{COMFYUI_PORT}.proxy.runpod.net"
-            )
-        self.base_url = base_url
-        self.comfy = httpx.Client(
-            base_url=base_url,
-            timeout=httpx.Timeout(300.0, connect=15.0),
-            follow_redirects=True,
-        )
         deadline = time.monotonic() + settings.runpod_comfyui_start_timeout_seconds
-        last_error = "ComfyUI is still starting."
+        ssh_ready_deadline = min(deadline, time.monotonic() + 180)
+        endpoint: tuple[str, int, str] | None = None
+        last_error = "Waiting for the authenticated RunPod SSH endpoint."
+
+        while time.monotonic() < ssh_ready_deadline:
+            pod = self._pod()
+            endpoint = self._ssh_endpoint(pod)
+            if endpoint:
+                break
+            time.sleep(settings.runpod_comfyui_poll_interval_seconds)
+
+        if endpoint is None:
+            raise TimeoutError(
+                "RunPod did not publish the SSH endpoint. Check that the Pod "
+                "was created with 22/tcp and PUBLIC_KEY."
+            )
+
+        local_port = self._open_ssh_tunnel(*endpoint)
+        last_error = "ComfyUI is still starting behind the SSH tunnel."
         while time.monotonic() < deadline:
+            if self.ssh_process and self.ssh_process.poll() is not None:
+                raise RuntimeError(
+                    "RunPod SSH tunnel exited unexpectedly. Verify the SSH key "
+                    "pair and Pod public TCP port."
+                )
             try:
                 response = self.comfy.get("/system_stats", timeout=15.0)
                 if response.status_code == 200:
+                    logger.info(
+                        "Connected to private ComfyUI port through SSH tunnel on localhost:%s",
+                        local_port,
+                    )
                     return
                 last_error = f"ComfyUI health check returned HTTP {response.status_code}."
             except httpx.HTTPError as exc:
@@ -510,6 +646,17 @@ class RunPodComfyUI:
             if self.comfy:
                 self.comfy.close()
                 self.comfy = None
+            if self.ssh_process and self.ssh_process.poll() is None:
+                self.ssh_process.terminate()
+                try:
+                    self.ssh_process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    self.ssh_process.kill()
+                    self.ssh_process.wait(timeout=5)
+            self.ssh_process = None
+            if self.ssh_key_path:
+                Path(self.ssh_key_path).unlink(missing_ok=True)
+                self.ssh_key_path = None
             if not self.api.is_closed:
                 self.api.close()
             if self.lock:
