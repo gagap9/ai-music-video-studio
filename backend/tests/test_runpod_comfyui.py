@@ -1,6 +1,7 @@
 import pytest
 
 from app.services.runpod_comfyui import (
+    RunPodComfyUI,
     _find_video_output,
     _resolution_dimensions,
     build_comfyui_api_workflow,
@@ -142,3 +143,83 @@ def test_resolution_mapping_and_rejects_unsupported_size():
     assert _resolution_dimensions("720p") == (1280, 704)
     with pytest.raises(ValueError, match="480p or 720p"):
         _resolution_dimensions("1080p")
+
+
+def test_bundled_wan22_api_workflow_is_ready_for_parameter_injection():
+    workflow_path = (
+        Path(__file__).resolve().parents[1]
+        / "workflows"
+        / "wan22_ti2v_5b_api.json"
+    )
+    template = json.loads(workflow_path.read_text(encoding="utf-8"))
+
+    workflow = build_comfyui_api_workflow(
+        template,
+        image_filename="member-reference.png",
+        prompt="A guitarist performing on a concert stage",
+        negative_prompt="blurry, deformed hands",
+        width=832,
+        height=480,
+        frames=121,
+        fps=24,
+        seed=42,
+        positive_prompt_node_id="6",
+        negative_prompt_node_id="7",
+        video_node_id="55",
+        sampler_node_id="3",
+        create_video_node_id="57",
+    )
+
+    assert workflow["56"]["inputs"]["image"] == "member-reference.png"
+    assert workflow["6"]["inputs"]["text"] == "A guitarist performing on a concert stage"
+    assert workflow["7"]["inputs"]["text"] == "blurry, deformed hands"
+    assert workflow["55"]["inputs"]["length"] == 121
+    assert workflow["3"]["inputs"]["seed"] == 42
+    assert workflow["57"]["inputs"]["fps"] == 24
+    assert workflow["58"]["class_type"] == "SaveVideo"
+
+
+def test_ssh_endpoint_uses_direct_runpod_tcp_mapping_when_available():
+    endpoint = RunPodComfyUI._ssh_endpoint(
+        {
+            "ssh": {
+                "direct": {
+                    "host": "203.0.113.10",
+                    "port": 22022,
+                    "username": "root",
+                }
+            },
+            "runtime": {
+                "ports": [
+                    {
+                        "privatePort": 22,
+                        "ip": "203.0.113.11",
+                        "publicPort": 22023,
+                    }
+                ]
+            },
+        }
+    )
+    assert endpoint == ("203.0.113.10", 22022, "root")
+
+
+def test_ssh_endpoint_supports_runtime_port_mapping_fallback():
+    endpoint = RunPodComfyUI._ssh_endpoint(
+        {
+            "publicIp": "203.0.113.12",
+            "runtime": {
+                "ports": [
+                    {
+                        "privatePort": 22,
+                        "ip": "203.0.113.12",
+                        "publicPort": 32001,
+                    }
+                ]
+            },
+        }
+    )
+    assert endpoint == ("203.0.113.12", 32001, "root")
+
+
+def test_ssh_endpoint_returns_none_when_tcp_port_is_not_ready():
+    assert RunPodComfyUI._ssh_endpoint({"runtime": {"ports": []}}) is None
