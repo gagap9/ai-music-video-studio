@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -22,7 +23,7 @@ router = APIRouter(tags=["Video Generation"])
 class VideoGenerationCreate(BaseModel):
     music_asset_id: str
     music_analysis_id: str | None = None
-    provider: Literal["alibaba", "fal"] | None = None
+    provider: Literal["alibaba", "fal", "comfyui"] | None = None
     scene_duration_seconds: Literal[5, 10, 15] = 5
     resolution: Literal["480p", "720p", "1080p"] = "480p"
     concept_prompt: str | None = Field(default=None, max_length=3000)
@@ -107,6 +108,23 @@ def _resolve_provider(provider: str | None) -> tuple[str, str]:
                 detail="fal.ai is not configured. Set FAL_KEY on the backend API and worker.",
             )
         return selected, settings.fal_video_model
+    if selected == "comfyui":
+        if not settings.runpod_api_key:
+            raise HTTPException(
+                status_code=503,
+                detail="RunPod is not configured. Set RUNPOD_API_KEY on the backend API and worker.",
+            )
+        if not settings.runpod_comfyui_workflow_path or not Path(
+            settings.runpod_comfyui_workflow_path
+        ).is_file():
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "ComfyUI workflow is missing. Configure COMFYUI_WORKFLOW_PATH "
+                    "with an API-format Wan image-to-video workflow."
+                ),
+            )
+        return selected, settings.runpod_comfyui_model
     raise HTTPException(status_code=422, detail="Unsupported video provider.")
 
 
@@ -136,6 +154,14 @@ def create_video_generation(
             )
         effective_scene_duration = 5
         fixed_provider_duration = True
+    elif provider == "comfyui":
+        if payload.resolution not in {"480p", "720p"}:
+            raise HTTPException(
+                status_code=422,
+                detail="RunPod ComfyUI workflow currently supports 480p or 720p.",
+            )
+        effective_scene_duration = payload.scene_duration_seconds
+        fixed_provider_duration = False
     else:
         if payload.resolution not in {"720p", "1080p"}:
             raise HTTPException(
