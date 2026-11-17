@@ -114,6 +114,14 @@ def _resolve_provider(provider: str | None) -> tuple[str, str]:
                 status_code=503,
                 detail="RunPod is not configured. Set RUNPOD_API_KEY on the backend API and worker.",
             )
+        if not settings.runpod_ssh_public_key or not settings.runpod_ssh_private_key:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Private RunPod SSH access is not configured. Set "
+                    "RUNPOD_SSH_PUBLIC_KEY and RUNPOD_SSH_PRIVATE_KEY on the backend and worker."
+                ),
+            )
         if not settings.runpod_comfyui_workflow_path or not Path(
             settings.runpod_comfyui_workflow_path
         ).is_file():
