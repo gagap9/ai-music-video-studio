@@ -174,7 +174,7 @@ def create_video_generation(
                 detail="The bundled Wan 2.2 TI2V 5B workflow generates five-second clips.",
             )
         effective_scene_duration = 5
-        fixed_provider_duration = False
+        fixed_provider_duration = True
     else:
         if payload.resolution not in {"720p", "1080p"}:
             raise HTTPException(
