@@ -166,8 +166,15 @@ def generate_video_job(self, generation_id: str) -> None:
         if generation.provider == "comfyui":
             if not settings.runpod_api_key:
                 raise RuntimeError("RUNPOD_API_KEY is not configured on the backend worker.")
+            if not settings.runpod_ssh_public_key or not settings.runpod_ssh_private_key:
+                raise RuntimeError(
+                    "RUNPOD_SSH_PUBLIC_KEY and RUNPOD_SSH_PRIVATE_KEY "
+                    "are not configured on the backend worker."
+                )
             if not settings.runpod_comfyui_workflow_path:
-                raise RuntimeError("COMFYUI_WORKFLOW_PATH is not configured on the backend worker.")
+                raise RuntimeError(
+                    "RUNPOD_COMFYUI_WORKFLOW_PATH is not configured on the backend worker."
+                )
         if generation.provider not in {"alibaba", "fal", "comfyui"}:
             raise RuntimeError(f"Unsupported video provider: {generation.provider}")
 
