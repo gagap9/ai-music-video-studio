@@ -15,6 +15,7 @@ from app.models.media import MediaAsset
 from app.models.video import VideoGeneration, VideoScene
 from app.services.alibaba_video import AlibabaVideoProvider
 from app.services.object_storage import ObjectStorage
+from app.services.runpod_comfyui import RunPodComfyUI
 from app.tasks.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -147,6 +148,7 @@ def generate_video_job(self, generation_id: str) -> None:
     db = SessionLocal()
     active_scene: VideoScene | None = None
     temp_paths: list[str] = []
+    comfy_runtime: RunPodComfyUI | None = None
 
     try:
         generation = db.query(VideoGeneration).filter(
@@ -161,7 +163,12 @@ def generate_video_job(self, generation_id: str) -> None:
             raise RuntimeError("ALIBABA_API_KEY is not configured on the backend worker.")
         if generation.provider == "fal" and not settings.fal_key:
             raise RuntimeError("FAL_KEY is not configured on the backend worker.")
-        if generation.provider not in {"alibaba", "fal"}:
+        if generation.provider == "comfyui":
+            if not settings.runpod_api_key:
+                raise RuntimeError("RUNPOD_API_KEY is not configured on the backend worker.")
+            if not settings.runpod_comfyui_workflow_path:
+                raise RuntimeError("COMFYUI_WORKFLOW_PATH is not configured on the backend worker.")
+        if generation.provider not in {"alibaba", "fal", "comfyui"}:
             raise RuntimeError(f"Unsupported video provider: {generation.provider}")
 
         generation.status = "processing"
@@ -189,6 +196,14 @@ def generate_video_job(self, generation_id: str) -> None:
             .order_by(VideoScene.sequence.asc())
             .all()
         )
+        pending_scenes = [
+            scene
+            for scene in scenes
+            if not (scene.status == "completed" and scene.generated_asset_id)
+        ]
+        if generation.provider == "comfyui" and pending_scenes:
+            comfy_runtime = RunPodComfyUI()
+            comfy_runtime.start()
 
         for scene in scenes:
             if scene.status == "completed" and scene.generated_asset_id:
@@ -217,7 +232,8 @@ def generate_video_job(self, generation_id: str) -> None:
                     scene=scene,
                     generation=generation,
                 )
-            else:
+                output_path, size_bytes = _download_video(video_url)
+            elif generation.provider == "fal":
                 if music_path is None:
                     raise RuntimeError("Source music could not be prepared for fal.ai.")
                 video_url, result = _generate_with_fal(
@@ -226,8 +242,19 @@ def generate_video_job(self, generation_id: str) -> None:
                     scene=scene,
                     generation=generation,
                 )
-
-            output_path, size_bytes = _download_video(video_url)
+                output_path, size_bytes = _download_video(video_url)
+            else:
+                if comfy_runtime is None:
+                    raise RuntimeError("RunPod ComfyUI runtime was not initialized.")
+                output_path, result = comfy_runtime.generate(
+                    image_path=image_path,
+                    prompt=scene.prompt,
+                    negative_prompt=NEGATIVE_PROMPT,
+                    duration_seconds=int(scene.duration_seconds),
+                    resolution=generation.resolution,
+                    sequence=scene.sequence,
+                )
+                size_bytes = Path(output_path).stat().st_size
             temp_paths.append(output_path)
             storage_key = (
                 f"{generation.user_id}/generated_video/{uuid.uuid4().hex}.mp4"
@@ -293,6 +320,8 @@ def generate_video_job(self, generation_id: str) -> None:
                     failed_scene.error_message = str(exc)[:1000]
             db.commit()
     finally:
+        if comfy_runtime is not None:
+            comfy_runtime.stop()
         for path in temp_paths:
             Path(path).unlink(missing_ok=True)
         db.close()
