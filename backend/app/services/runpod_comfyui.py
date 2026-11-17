@@ -522,6 +522,21 @@ class RunPodComfyUI:
                 "Could not prepare Wan 2.2 TI2V 5B model files on the RunPod volume. "
                 + output
             )
+
+        expected_models = {
+            "diffusion_models": "wan2.2_ti2v_5B_fp16.safetensors",
+            "vae": "wan2.2_vae.safetensors",
+            "text_encoders": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+        }
+        for folder, filename in expected_models.items():
+            response = self.comfy.get(f"/models/{folder}", timeout=30.0)
+            response.raise_for_status()
+            available = response.json()
+            if not isinstance(available, list) or filename not in available:
+                raise RuntimeError(
+                    f"ComfyUI does not list required model {folder}/{filename}. "
+                    "Check the RunPod template's /workspace persistent volume."
+                )
         logger.info("Wan 2.2 TI2V 5B models are present on the persistent RunPod volume.")
 
     def start(self) -> None:
