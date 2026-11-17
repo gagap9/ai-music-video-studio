@@ -34,6 +34,35 @@ class Settings(BaseSettings):
     fal_key: str | None = None
     fal_video_model: str = "fal-ai/wan/v2.7/image-to-video"
 
+    # RunPod ComfyUI cloud. A RunPod Pod is created on first use, reused from
+    # Redis, and stopped after each job. A network volume can preserve models
+    # if the Pod itself must later be replaced.
+    runpod_api_key: str | None = None
+    runpod_comfyui_pod_id: str | None = None
+    runpod_comfyui_template_id: str = "cw3nka7d08"
+    runpod_comfyui_gpu_type: str = "NVIDIA GeForce RTX 4090"
+    runpod_comfyui_min_vram_gb: int = 24
+    runpod_comfyui_cloud: str = "COMMUNITY"
+    runpod_comfyui_pod_name: str = "ai-music-video-studio-comfyui"
+    runpod_comfyui_network_volume_id: str | None = None
+    runpod_comfyui_volume_mount_path: str = "/workspace"
+    runpod_comfyui_base_url: str | None = None
+    runpod_comfyui_stop_after_job: bool = True
+    runpod_comfyui_start_timeout_seconds: int = 900
+    runpod_comfyui_job_timeout_seconds: int = 3600
+    runpod_comfyui_poll_interval_seconds: int = 5
+    runpod_comfyui_lock_timeout_seconds: int = 21600
+    runpod_comfyui_lock_wait_seconds: int = 60
+    runpod_comfyui_fps: int = 16
+    runpod_comfyui_model: str = "wan2.2-ti2v-5b"
+    runpod_comfyui_workflow_path: str | None = None
+    runpod_comfyui_image_node_id: str | None = None
+    runpod_comfyui_positive_prompt_node_id: str | None = None
+    runpod_comfyui_negative_prompt_node_id: str | None = None
+    runpod_comfyui_video_node_id: str | None = None
+    runpod_comfyui_cost_per_hour: float = 0.69
+    runpod_comfyui_estimated_seconds_per_5s_clip: int = 75
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
