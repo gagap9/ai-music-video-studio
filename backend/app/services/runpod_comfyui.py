@@ -10,6 +10,7 @@ import copy
 import json
 import logging
 import mimetypes
+import os
 import tempfile
 import time
 import uuid
@@ -73,6 +74,8 @@ def build_comfyui_api_workflow(
     if not isinstance(template, dict) or not template:
         raise ValueError("ComfyUI workflow must be a non-empty API-format object.")
 
+    image_placeholder_used = "{{IMAGE_FILENAME}}" in json.dumps(template)
+    positive_placeholder_used = "{{PROMPT}}" in json.dumps(template)
     replacements = {
         "{{IMAGE_FILENAME}}": image_filename,
         "{{PROMPT}}": prompt,
@@ -92,8 +95,10 @@ def build_comfyui_api_workflow(
             raise ValueError(f"Configured ComfyUI node {node_id} was not found.")
         node["inputs"][field] = value
 
+    image_was_set = image_placeholder_used
     if image_node_id:
         set_input(image_node_id, "image", image_filename)
+        image_was_set = True
     else:
         image_nodes = [
             node
@@ -105,11 +110,22 @@ def build_comfyui_api_workflow(
         ]
         if image_nodes:
             image_nodes[0]["inputs"]["image"] = image_filename
+            image_was_set = True
+
+    if not image_was_set:
+        raise ValueError(
+            "ComfyUI workflow must use {{IMAGE_FILENAME}} or configure an image LoadImage node ID."
+        )
 
     if positive_prompt_node_id:
         set_input(positive_prompt_node_id, "text", prompt)
+        positive_placeholder_used = True
     if negative_prompt_node_id:
         set_input(negative_prompt_node_id, "text", negative_prompt)
+    if not positive_placeholder_used:
+        raise ValueError(
+            "ComfyUI workflow must use {{PROMPT}} or configure a positive prompt node ID."
+        )
     if video_node_id:
         node = workflow.get(str(video_node_id))
         if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
@@ -439,7 +455,7 @@ class RunPodComfyUI:
         total = 0
         limit = settings.max_generated_video_mb * 1024 * 1024
         try:
-            with open(output_fd, "wb", closefd=True) as target:
+            with os.fdopen(output_fd, "wb") as target:
                 for chunk in downloaded.iter_bytes():
                     total += len(chunk)
                     if total > limit:
