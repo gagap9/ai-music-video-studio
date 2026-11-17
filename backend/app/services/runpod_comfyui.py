@@ -526,7 +526,7 @@ class RunPodComfyUI:
 def _resolution_dimensions(resolution: str) -> tuple[int, int]:
     resolutions = {
         "480p": (832, 480),
-        "720p": (1280, 720),
+        "720p": (1280, 704),
     }
     try:
         return resolutions[resolution]
