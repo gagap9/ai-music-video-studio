@@ -213,13 +213,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 : selectedProvider == 'fal'
                     ? (resolution == '1080p' ? 0.15 : 0.10)
                     : 0.0;
-            const runpodCostPerHour = 0.69;
-            const runpodSecondsPerClip = 75;
+            const runpodCostPerHour = 0.89;
+            const runpodSecondsPerClip = 240;
+            const runpodColdStartSeconds = 600;
             final estimatedGpuMinutes = selectedProvider == 'comfyui'
-                ? (sceneCount * runpodSecondsPerClip) / 60
+                ? (sceneCount * runpodSecondsPerClip + runpodColdStartSeconds) / 60
                 : 0.0;
             final estimatedCostUsd = selectedProvider == 'comfyui'
-                ? (sceneCount * runpodSecondsPerClip / 3600) * runpodCostPerHour
+                ? ((sceneCount * runpodSecondsPerClip + runpodColdStartSeconds) /
+                    3600) *
+                    runpodCostPerHour
                 : generatedSeconds * ratePerSecond;
             final estimatedCostWithFullFreeQuota = selectedProvider == 'alibaba'
                 ? (generatedSeconds > 50 ? (generatedSeconds - 50) * ratePerSecond : 0.0)
@@ -344,7 +347,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                         selectedProvider == 'comfyui'
                             ? 'Estimasi GPU: sekitar US\$'
                                 '${estimatedCostUsd.toStringAsFixed(2)} '
-                                '(sekitar ${estimatedGpuMinutes.toStringAsFixed(0)} menit GPU; perkiraan awal).'
+                                '(sekitar ${estimatedGpuMinutes.toStringAsFixed(0)} menit GPU termasuk cold-start; perkiraan awal).'
                             : selectedProvider == 'alibaba'
                                 ? 'Estimasi biaya: US\$'
                                     '${estimatedCostWithFullFreeQuota.toStringAsFixed(2)}–US\$'
@@ -356,7 +359,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       const SizedBox(height: 8),
                       Text(
                         selectedProvider == 'comfyui'
-                            ? 'Mode ComfyUI cloud: GPU RunPod dinyalakan saat antrean diproses dan dihentikan setelah selesai. Foto referensi dan prompt dikirim ke ComfyUI; MP3 asli tidak dikirim ke GPU dan akan dipasang saat rendering final. Estimasi memakai RTX 4090 US\$0,69/jam dan asumsi 75 detik per klip 5 detik. Waktu boot, pemuatan model, retry, dan penyimpanan persisten dapat menambah biaya. Gerak tidak dikondisikan langsung oleh audio.'
+                            ? 'Mode ComfyUI cloud: GPU RunPod dinyalakan saat antrean diproses dan dihentikan setelah selesai. Foto referensi dan prompt dikirim ke ComfyUI; MP3 asli tidak dikirim ke GPU dan akan dipasang saat rendering final. Estimasi memakai RTX 4090 Community US\$0,89/jam, benchmark sekitar 4 menit untuk klip 5 detik pada 720p/20 langkah, ditambah patokan cold-start 10 menit. Klip 480p bisa lebih cepat, tetapi durasi aktual bergantung workflow dan antrean GPU. Retry, boot lebih lama, dan biaya penyimpanan persisten dapat menambah biaya. Gerak tidak dikondisikan langsung oleh audio.'
                             : selectedProvider == 'alibaba'
                                 ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Akun yang memenuhi syarat di Singapura mendapat kuota pengenalan 50 detik yang berlaku 90 hari. Tarif setelah kuota sekitar US\$0,015/detik pada 480p atau US\$0,036/detik pada 720p. Aktifkan Free Quota Only di konsol untuk menghentikan permintaan saat kuota habis. Musik asli digabungkan pada tahap rendering.'
                                 : 'Mode premium: foto referensi dan potongan MP3 dikirim ke fal.ai untuk generasi berbasis audio. Perkiraan memakai tarif referensi Wan 2.7; harga akhir mengikuti model dan akun provider.',
