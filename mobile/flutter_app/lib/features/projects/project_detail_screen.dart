@@ -186,7 +186,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       var selectedAssetId = tracks.first['id'].toString();
       var selectedProvider = 'alibaba';
       var sceneDuration = 5;
-      var resolution = '720p';
+      var resolution = '480p';
       final conceptController = TextEditingController(
         text: project['concept_prompt']?.toString() ?? '',
       );
@@ -208,9 +208,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 ? 0
                 : (duration / sceneDuration).ceil();
             final generatedSeconds = sceneCount * sceneDuration;
-            final estimatedCostUsd = selectedProvider == 'alibaba'
-                ? generatedSeconds * (resolution == '480p' ? 0.015 : 0.036)
-                : generatedSeconds * (resolution == '1080p' ? 0.15 : 0.10);
+            final ratePerSecond = selectedProvider == 'alibaba'
+                ? (resolution == '480p' ? 0.015 : 0.036)
+                : (resolution == '1080p' ? 0.15 : 0.10);
+            final estimatedCostUsd = generatedSeconds * ratePerSecond;
+            final estimatedCostWithFullFreeQuota = selectedProvider == 'alibaba'
+                ? (generatedSeconds > 50 ? (generatedSeconds - 50) * ratePerSecond : 0.0)
+                : estimatedCostUsd;
 
             return AlertDialog(
               title: const Text('Buat klip AI untuk video musik'),
@@ -324,15 +328,18 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Estimasi biaya klip: sekitar US$'
-                        '${estimatedCostUsd.toStringAsFixed(2)} '
-                        '(maksimal sekitar $generatedSeconds detik keluaran, belum termasuk retry).',
+                        selectedProvider == 'alibaba'
+                            ? 'Estimasi biaya: US$'
+                                '${estimatedCostWithFullFreeQuota.toStringAsFixed(2)}–US$'
+                                '${estimatedCostUsd.toStringAsFixed(2)}. Rentang ini mengasumsikan kuota gratis 50 detik masih utuh pada batas bawah, atau tidak tersedia pada batas atas.'
+                            : 'Estimasi biaya klip: sekitar US$'
+                                '${estimatedCostUsd.toStringAsFixed(2)}.',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         selectedProvider == 'alibaba'
-                            ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Tarif dasar sekitar US$0,015/detik pada 480p atau US$0,036/detik pada 720p. Musik asli digabungkan pada tahap rendering. Kuota promosi, bila tersedia, bergantung wilayah dan akun.'
+                            ? 'Mode hemat: foto referensi dikirim ke Alibaba Cloud; klip tanpa audio berdurasi tetap 5 detik. Akun yang memenuhi syarat di Singapura mendapat kuota pengenalan 50 detik yang berlaku 90 hari. Tarif setelah kuota sekitar US$0,015/detik pada 480p atau US$0,036/detik pada 720p. Aktifkan Free Quota Only di konsol untuk menghentikan permintaan saat kuota habis. Musik asli digabungkan pada tahap rendering.'
                             : 'Mode premium: foto referensi dan potongan MP3 dikirim ke fal.ai untuk generasi berbasis audio. Perkiraan memakai tarif referensi Wan 2.7; harga akhir mengikuti model dan akun provider.',
                       ),
                       const SizedBox(height: 8),
