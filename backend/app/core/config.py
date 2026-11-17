@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     s3_region: str = "auto"
     s3_url_expiry_seconds: int = 900
 
+    # Cloud video generation. Alibaba is the low-cost default; fal.ai is optional.
+    video_default_provider: str = "alibaba"
+    alibaba_api_key: str | None = None
+    alibaba_video_base_url: str = "https://dashscope-intl.aliyuncs.com/api/v1"
+    alibaba_video_model: str = "wan2.2-i2v-flash"
+    alibaba_poll_interval_seconds: int = 15
+    alibaba_max_wait_seconds: int = 1800
     fal_key: str | None = None
     fal_video_model: str = "fal-ai/wan/v2.7/image-to-video"
 
