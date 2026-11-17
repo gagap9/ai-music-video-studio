@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     s3_url_expiry_seconds: int = 900
 
     # Cloud video generation. Alibaba is the low-cost default; fal.ai is optional.
-    video_default_provider: str = "alibaba"
+    video_default_provider: str = "comfyui"
     alibaba_api_key: str | None = None
     alibaba_video_base_url: str = "https://dashscope-intl.aliyuncs.com/api/v1"
     alibaba_video_model: str = "wan2.2-i2v-flash"
@@ -57,9 +57,11 @@ class Settings(BaseSettings):
     runpod_comfyui_model: str = "wan2.2-ti2v-5b"
     runpod_comfyui_workflow_path: str | None = None
     runpod_comfyui_image_node_id: str | None = None
-    runpod_comfyui_positive_prompt_node_id: str | None = None
-    runpod_comfyui_negative_prompt_node_id: str | None = None
-    runpod_comfyui_video_node_id: str | None = None
+    runpod_comfyui_positive_prompt_node_id: str | None = "6"
+    runpod_comfyui_negative_prompt_node_id: str | None = "7"
+    runpod_comfyui_video_node_id: str | None = "55"
+    runpod_comfyui_sampler_node_id: str | None = "3"
+    runpod_comfyui_create_video_node_id: str | None = "57"
     runpod_comfyui_cost_per_hour: float = 0.69
     runpod_comfyui_estimated_seconds_per_5s_clip: int = 75
 
