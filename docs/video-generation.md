@@ -1,40 +1,50 @@
 # Cloud Video Generation (Phase 4.5)
 
-The video generator supports two cloud providers. **Alibaba Cloud Model Studio is the default low-cost provider**. fal.ai remains available as an optional higher-cost provider. No local GPU or running laptop is required for either provider; the backend API and Celery worker must be deployed on a cloud host.
+The video generator supports two cloud providers. **Alibaba Cloud Model Studio is the default low-cost provider**. fal.ai remains an optional premium provider. No local GPU or running laptop is required for video generation; the backend API, Celery worker, database, and media storage must be deployed on a cloud host.
 
-## Providers and pricing
-
-### Default: Alibaba Cloud Wan 2.2 I2V Flash
+## Default provider: Alibaba Cloud Wan 2.2 I2V Flash
 
 - Model: \`wan2.2-i2v-flash\`
-- Input: one character reference image plus a visual prompt.
-- Output: silent 5-second MP4 clips.
+- Region: Singapore, deployment scope International.
+- Input: one character reference image and a visual prompt.
+- Output: silent five-second MP4 clips.
 - Resolution: 480p or 720p.
-- Official reference prices for the Singapore / International deployment: US$0.015 per generated second at 480p and US$0.036 per generated second at 720p.
-- The model generates a fixed five-second clip for every scene. The final renderer trims the last clip to fit the exact song duration and overlays the original MP3.
-- Failed model calls are not billed according to the provider's billing documentation; successful output is billed by generated seconds.
+- Reference price: US$0.015 per generated second at 480p and US$0.036 per generated second at 720p.
+- The original MP3 remains in project storage and is added by the final video renderer.
 
-Illustrative cost for a three-minute track with 36 five-second clips:
-- 480p: about US$2.70.
-- 720p: about US$6.48.
+### Free trial quota
 
-These are estimates before retries, taxes, storage, and any provider-side pricing changes. The actual rate and promotional/free credits must be checked in the selected Alibaba Cloud account and region. Do not assume an account receives free credits. The Singapore Model Studio region is the recommended starting point for Indonesia; the model, API key, and endpoint must belong to the same region.
+Alibaba Cloud Model Studio lists a **50-second free quota** for \`wan2.2-i2v-flash\` in Singapore / International scope. The free quota for newly activated accounts is valid for 90 days, subject to account and model eligibility. Check the remaining quota and its expiry in the Model Studio console before a generation.
 
-### Optional: fal.ai Wan 2.7 I2V
+To avoid an unexpected pay-as-you-go charge, enable **Free Quota Only** for this model in the Singapore Model Studio console:
 
-- Model default: \`fal-ai/wan/v2.7/image-to-video\`
-- Input: character reference image, prompt, and a short MP3 segment.
-- Output resolution: 720p or 1080p; scene duration is 5, 10, or 15 seconds in this application.
-- Reference pricing used by the UI estimate: about US$0.10 per generated second at 720p and US$0.15 at 1080p. Confirm the current price in the fal.ai account before generating.
+1. Open the Model Studio console for Singapore.
+2. Go to Model Usage and open the Free Quota tab.
+3. Find \`wan2.2-i2v-flash\`.
+4. Enable the Free Quota Only switch.
+5. Confirm that the switch is enabled before running a cloud job.
 
-The fal.ai path sends the matching audio excerpt to the provider. The Alibaba low-cost path sends the image and prompt only; the original song stays in project storage and is added by the final rendering pipeline.
+When Free Quota Only is enabled, requests stop with \`AllocationQuota.FreeTierOnly\` after the free quota is exhausted. The service does not charge for further calls. Without this protection, an account configured for pay-as-you-go can be charged after the quota runs out.
+
+The API does not currently read the account's live remaining quota. The Flutter estimate therefore shows a range: the lower bound assumes all 50 free seconds remain; the upper bound assumes no free quota is available. The free allowance may already have been used or expired. A 3-minute video (180 generated seconds) is about US$1.95 at 480p or US$4.68 at 720p if the full 50-second free quota is still available; without free quota, the estimates are US$2.70 and US$6.48 respectively. These figures exclude retries, storage, hosting, taxes, and pricing changes.
+
+Wan 2.2 I2V Flash always generates five seconds per request. If the final song segment is shorter, the renderer trims the last clip to the required timeline length. A full-song generation can exceed the trial quota; with Free Quota Only enabled, later scenes will stop when the allowance has been consumed. Use the trial quota to test image consistency and prompt quality first.
+
+## Optional premium provider: fal.ai Wan 2.7 I2V
+
+- Default model: \`fal-ai/wan/v2.7/image-to-video\`
+- Input: character reference image, prompt, and the matching MP3 excerpt.
+- Output resolution: 720p or 1080p; this application uses scene durations of 5, 10, or 15 seconds.
+- Reference price used by the UI estimate: about US$0.10 per generated second at 720p and US$0.15 at 1080p. Confirm the current price in the fal.ai account before generating.
+
+The fal.ai path sends the matching audio excerpt to the provider. The Alibaba path sends the image and prompt only; the original song stays in project storage and is added by the final renderer.
 
 ## Configuration
 
-Configure the following environment variables on **both the API and Celery worker** in your cloud deployment:
+Configure these environment variables on **both the API and Celery worker** in the cloud deployment:
 
 - \`VIDEO_DEFAULT_PROVIDER=alibaba\`
-- \`ALIBABA_API_KEY\`: API key created in the Singapore region of Alibaba Cloud Model Studio.
+- \`ALIBABA_API_KEY\`: API key created in the Singapore region of Model Studio.
 - \`ALIBABA_VIDEO_BASE_URL=https://dashscope-intl.aliyuncs.com/api/v1\`
 - \`ALIBABA_VIDEO_MODEL=wan2.2-i2v-flash\`
 - \`ALIBABA_POLL_INTERVAL_SECONDS=15\`
@@ -46,7 +56,7 @@ A workspace-specific Singapore endpoint can be configured instead:
 https://<WorkspaceId>.ap-southeast-1.maas.aliyuncs.com/api/v1
 \`\`\`
 
-The default legacy Singapore endpoint remains supported by the provider documentation. The endpoint and API key must be for the same region.
+The legacy Singapore endpoint shown above is also supported by the provider documentation. The API key and endpoint must belong to the same region.
 
 Optional fal.ai fallback:
 
@@ -57,9 +67,9 @@ Keep provider keys on the backend and worker only. Never put them in Flutter, a 
 
 ## Privacy and storage
 
-For Alibaba, the backend sends a base64-encoded character reference image and the scene prompt over HTTPS. It does not send the source MP3 to the video provider. For fal.ai, the backend sends the reference image and a trimmed MP3 excerpt. Do not submit sensitive images or audio unless you accept the provider's applicable terms and data handling.
+For Alibaba, the backend sends a Base64-encoded character reference image and scene prompt over HTTPS. It does not send the source MP3 to the video provider. For fal.ai, the backend sends the reference image and a trimmed MP3 excerpt. Do not submit sensitive images or audio unless you accept the provider's applicable terms and data handling.
 
-Alibaba requires a reference image no larger than 10 MB. The application sends the local media bytes directly as a data URI; the provider's generated video URL is temporary, so the worker downloads it immediately and stores the MP4 in project media storage.
+Alibaba requires a reference image no larger than 10 MB. The worker sends the local media bytes directly as a data URI. The generated video URL is temporary, so the worker downloads it immediately and saves the MP4 into project media storage.
 
 ## Required project setup
 
@@ -68,6 +78,7 @@ Alibaba requires a reference image no larger than 10 MB. The application sends t
 3. Upload at least one reference photo to a band character.
 4. Run music analysis and wait until its status is completed.
 5. Configure the selected provider key on both API and worker, with shared media storage.
+6. For a trial-only account, enable Free Quota Only for \`wan2.2-i2v-flash\` in Model Studio before starting generation.
 
 The generator assigns available character reference photos to scenes in sequence. If only one character has a reference photo, it is reused for every scene.
 
@@ -125,6 +136,6 @@ Authorization: Bearer <access_token>
 
 ## Current limitations
 
-This phase creates and stores one clip per scene. It does not yet assemble the clips into a complete music video, trim/transition every shot, or mix the original MP3 into the final render; those are Phase 5 rendering tasks. Alibaba Wan 2.2 I2V Flash creates silent five-second clips. The final renderer must use the original soundtrack as the authoritative audio track. Image-to-video generation does not guarantee exact instrument technique, finger movement, lip-sync, or beat-level synchronization.
+This phase creates and stores one clip per scene. It does not yet assemble clips into a complete music video, apply transitions, or mix the original MP3 into the final render; those are Phase 5 rendering tasks. Alibaba Wan 2.2 I2V Flash creates silent five-second clips. The final renderer must use the original soundtrack as the authoritative audio track. Image-to-video generation does not guarantee exact instrument technique, finger movement, lip-sync, or beat-level synchronization.
 
 Development startup uses SQLAlchemy table creation. A production deployment must add and run database migrations before rollout.
