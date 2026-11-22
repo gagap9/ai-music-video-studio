@@ -25,11 +25,11 @@ class VideoGeneration(Base):
     music_analysis_id: Mapped[str] = mapped_column(
         ForeignKey("music_analyses.id", ondelete="RESTRICT"), index=True
     )
-    provider: Mapped[str] = mapped_column(String(32), default="fal", nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), default="comfyui_local", nullable=False)
     model_id: Mapped[str] = mapped_column(String(160), nullable=False)
     status: Mapped[str] = mapped_column(String(24), default="queued", nullable=False, index=True)
     resolution: Mapped[str] = mapped_column(String(16), default="720p", nullable=False)
-    scene_duration_seconds: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
+    scene_duration_seconds: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     total_duration_seconds: Mapped[float] = mapped_column(Float, nullable=False)
     total_scenes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     completed_scenes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

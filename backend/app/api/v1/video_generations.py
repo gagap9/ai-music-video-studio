@@ -14,6 +14,7 @@ from app.models.project import Project
 from app.models.user import User
 from app.models.video import VideoGeneration, VideoScene
 from app.services.video_scenes import build_scene_prompt, build_scene_schedule
+from app.services.comfyui_client import ComfyUIClient
 from app.tasks.video_generation import generate_video_job
 
 router = APIRouter(tags=["Video Generation"])
@@ -22,14 +23,9 @@ router = APIRouter(tags=["Video Generation"])
 class VideoGenerationCreate(BaseModel):
     music_asset_id: str
     music_analysis_id: str | None = None
-    scene_duration_seconds: Literal[5, 10, 15] = 10
-    resolution: Literal["720p", "1080p"] = "720p"
+    scene_duration_seconds: Literal[5] = 5
+    resolution: Literal["720p"] = "720p"
     concept_prompt: str | None = Field(default=None, max_length=3000)
-    confirm_paid_generation: bool = False
-
-
-class PaidRetryConfirmation(BaseModel):
-    confirm_paid_generation: bool = False
 
 
 class VideoGenerationOut(BaseModel):
@@ -79,15 +75,13 @@ def _get_owned_generation(db: Session, user: User, generation_id: str) -> VideoG
     return generation
 
 
-def _require_paid_confirmation(confirmed: bool) -> None:
-    if not confirmed:
-        raise HTTPException(
-            status_code=428,
-            detail=(
-                "This operation sends paid requests to fal.ai. Set "
-                "confirm_paid_generation=true to authorize provider charges."
-            ),
-        )
+
+@router.get("/video-provider/status")
+def video_provider_status(
+    user: User = Depends(get_current_user),
+):
+    """Report whether the self-hosted ComfyUI service can be reached."""
+    return ComfyUIClient().health()
 
 
 @router.post(
@@ -101,11 +95,15 @@ def create_video_generation(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    _require_paid_confirmation(payload.confirm_paid_generation)
-    if not settings.fal_key:
+    comfy_status = ComfyUIClient().health()
+    if not comfy_status.get("available"):
         raise HTTPException(
             status_code=503,
-            detail="Video provider is not configured. Set FAL_KEY on the backend API and worker.",
+            detail=(
+                "Local ComfyUI is not reachable from the backend/worker. "
+                "Start ComfyUI and set COMFYUI_URL to a reachable address. "
+                f"Details: {comfy_status.get('error', 'unknown error')}"
+            ),
         )
 
     project = db.query(Project).filter(
@@ -113,6 +111,14 @@ def create_video_generation(
     ).first()
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
+    if project.aspect_ratio not in ("16:9", "9:16"):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The current Wan 2.2 TI2V 5B profile supports only 16:9 landscape "
+                "and 9:16 portrait. Change the project aspect ratio before generating."
+            ),
+        )
 
     music_asset = db.query(MediaAsset).filter(
         MediaAsset.id == payload.music_asset_id,
@@ -202,8 +208,8 @@ def create_video_generation(
         project_id=project.id,
         music_asset_id=music_asset.id,
         music_analysis_id=analysis.id,
-        provider="fal",
-        model_id=settings.fal_video_model,
+        provider="comfyui_local",
+        model_id="wan2.2-ti2v-5b",
         status="queued",
         resolution=payload.resolution,
         scene_duration_seconds=payload.scene_duration_seconds,
@@ -321,15 +327,14 @@ def list_video_scenes(
 )
 def retry_video_generation(
     generation_id: str,
-    payload: PaidRetryConfirmation,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    _require_paid_confirmation(payload.confirm_paid_generation)
-    if not settings.fal_key:
+    comfy_status = ComfyUIClient().health()
+    if not comfy_status.get("available"):
         raise HTTPException(
             status_code=503,
-            detail="Video provider is not configured. Set FAL_KEY on the backend API and worker.",
+            detail="Local ComfyUI is not reachable from the backend/worker.",
         )
 
     generation = _get_owned_generation(db, user, generation_id)

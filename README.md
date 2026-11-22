@@ -56,3 +56,8 @@ validasi media. Jangan menyimpan file media besar langsung di PostgreSQL.
 - Gunakan HTTPS dan managed database saat deployment cloud.
 - Tambahkan rate limiting, email verification, refresh-token rotation,
   audit log, dan kebijakan retensi sebelum rilis publik.
+
+
+## AI video generation (local and free)
+
+Video generation uses local ComfyUI with Wan 2.2 TI2V 5B. No paid video-generation API key is required. See [ComfyUI local setup](docs/comfyui-local-setup.md) for model downloads, Windows setup, and Docker connection instructions. The ComfyUI GPU machine must remain on while video jobs are running.
