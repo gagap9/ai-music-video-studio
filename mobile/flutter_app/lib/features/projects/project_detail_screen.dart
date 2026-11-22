@@ -184,7 +184,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       }
 
       var selectedAssetId = tracks.first['id'].toString();
-      var sceneDuration = 10;
+      var sceneDuration = 5;
       var resolution = '720p';
       final conceptController = TextEditingController(
         text: project['concept_prompt']?.toString() ?? '',
@@ -241,7 +241,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Durasi setiap klip',
                         ),
-                        items: const [5, 10, 15]
+                        items: const [5]
                             .map((value) => DropdownMenuItem(
                                   value: value,
                                   child: Text('$value detik'),
@@ -257,7 +257,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       DropdownButtonFormField<String>(
                         initialValue: resolution,
                         decoration: const InputDecoration(labelText: 'Resolusi klip'),
-                        items: const ['720p', '1080p']
+                        items: const ['720p']
                             .map((value) => DropdownMenuItem(
                                   value: value,
                                   child: Text(value),
@@ -287,10 +287,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'PENTING: foto karakter, potongan MP3 terkait, dan prompt dikirim ke fal.ai. '
-                        'Setiap klip adalah permintaan berbayar. Biaya bergantung pada tarif akun, model, durasi dan resolusi. '
-                        'Aksi ini belum membuat video final gabungan; klip akan dirender '
-                        'menjadi satu video pada tahap berikutnya.',
+                        'Klip diproses oleh ComfyUI di komputer/GPU lokal Anda. Tidak ada biaya API per klip. '
+                        'Komputer harus menyala selama proses generasi. Foto referensi dikirim '
+                        'ke ComfyUI lokal; MP3 asli tidak dikirim ke layanan AI. '
+                        'Hasil tahap ini masih berupa klip terpisah; penggabungan dengan '
+                        'soundtrack dilakukan pada tahap rendering.',
                       ),
                     ],
                   ),
@@ -332,7 +333,6 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           'concept_prompt': conceptController.text.trim().isEmpty
               ? null
               : conceptController.text.trim(),
-          'confirm_paid_generation': true,
         },
       );
       conceptController.dispose();
@@ -355,8 +355,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Ulangi klip yang gagal?'),
         content: const Text(
-          'Hanya scene yang belum selesai akan dikirim ulang. Permintaan baru '
-          'dapat menimbulkan biaya provider tambahan.',
+          'Hanya scene yang belum selesai akan diproses ulang menggunakan GPU lokal. '
+          'Komputer dan ComfyUI harus tetap menyala.',
         ),
         actions: [
           TextButton(
@@ -365,7 +365,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Setujui retry'),
+            child: const Text('Ulangi scene'),
           ),
         ],
       ),
@@ -375,7 +375,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     try {
       await authController.api.dio.post(
         'video-generations/$generationId/retry',
-        data: {'confirm_paid_generation': true},
+        data: <String, dynamic>{},
       );
       if (mounted) {
         setState(_reload);
@@ -852,10 +852,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Foto referensi karakter, potongan MP3 terkait, dan prompt dikirim ke fal.ai. '
-              'Setiap scene merupakan permintaan provider berbayar. Hasil tahap ini '
-              'masih berupa klip terpisah; penggabungan video dan soundtrack dilakukan '
-              'pada tahap rendering.',
+              'Klip dibuat melalui ComfyUI lokal menggunakan GPU komputer Anda, tanpa biaya API per klip. '
+              'ComfyUI harus berjalan dan dapat dijangkau backend selama proses. '
+              'Foto referensi diproses secara lokal; soundtrack MP3 asli digabungkan '
+              'pada tahap rendering setelah klip selesai.',
             ),
             const SizedBox(height: 12),
             FutureBuilder<List<Map<String, dynamic>>>(
