@@ -1,0 +1,100 @@
+{
+  "37": {
+    "inputs": {
+      "unet_name": "wan2.2_ti2v_5B_fp16.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader"
+  },
+  "38": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader"
+  },
+  "39": {
+    "inputs": {
+      "vae_name": "wan2.2_vae.safetensors"
+    },
+    "class_type": "VAELoader"
+  },
+  "8": {
+    "inputs": {
+      "samples": ["3", 0],
+      "vae": ["39", 0]
+    },
+    "class_type": "VAEDecode"
+  },
+  "57": {
+    "inputs": {
+      "images": ["8", 0],
+      "fps": 24
+    },
+    "class_type": "CreateVideo"
+  },
+  "58": {
+    "inputs": {
+      "video": ["57", 0],
+      "filename_prefix": "ai_music_video/scene",
+      "format": "auto",
+      "codec": "auto"
+    },
+    "class_type": "SaveVideo"
+  },
+  "55": {
+    "inputs": {
+      "vae": ["39", 0],
+      "start_image": ["56", 0],
+      "width": 1280,
+      "height": 704,
+      "length": 121,
+      "batch_size": 1
+    },
+    "class_type": "Wan22ImageToVideoLatent"
+  },
+  "56": {
+    "inputs": {
+      "image": "example.png"
+    },
+    "class_type": "LoadImage"
+  },
+  "7": {
+    "inputs": {
+      "text": "oversaturated, overexposed, static, blurry details, subtitles, text, watermark, low quality, jpeg artifacts, ugly, malformed hands, extra fingers, fused fingers, deformed face, unnatural limbs, duplicate body parts, frozen frame, messy background",
+      "clip": ["38", 0]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "6": {
+    "inputs": {
+      "text": "Cinematic live band performance, a musician performing naturally on stage, realistic anatomy and instrument handling, dramatic concert lighting, subtle camera motion, coherent composition, consistent character appearance.",
+      "clip": ["38", 0]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "3": {
+    "inputs": {
+      "seed": 8123456789,
+      "control_after_generate": "randomize",
+      "steps": 20,
+      "cfg": 5,
+      "sampler_name": "uni_pc",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": ["48", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent_image": ["55", 0]
+    },
+    "class_type": "KSampler"
+  },
+  "48": {
+    "inputs": {
+      "model": ["37", 0],
+      "shift": 8
+    },
+    "class_type": "ModelSamplingSD3"
+  }
+}
