@@ -18,6 +18,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   late Future<List<Map<String, dynamic>>> _assetsFuture;
   late Future<List<Map<String, dynamic>>> _analysesFuture;
   late Future<List<Map<String, dynamic>>> _generationsFuture;
+  late Future<Map<String, dynamic>> _providerStatusFuture;
   final Map<String, Future<List<Map<String, dynamic>>>> _sceneFutures = {};
   bool _uploading = false;
   bool _creatingGeneration = false;
@@ -35,6 +36,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     _assetsFuture = _loadAssets();
     _analysesFuture = _loadAnalyses();
     _generationsFuture = _loadGenerations();
+    _providerStatusFuture = _loadProviderStatus();
   }
 
   Future<Map<String, dynamic>> _loadProject() async {
@@ -74,6 +76,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     return (response.data as List)
         .map((item) => Map<String, dynamic>.from(item as Map))
         .toList();
+  }
+
+
+  Future<Map<String, dynamic>> _loadProviderStatus() async {
+    final response = await authController.api.dio.get('video-provider/status');
+    return Map<String, dynamic>.from(response.data as Map);
   }
 
   Future<List<Map<String, dynamic>>> _loadScenes(String generationId) async {
@@ -573,6 +581,43 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
 
+
+  Widget _buildProviderStatus(Map<String, dynamic> status) {
+    final available = status['available'] == true;
+    final system = status['system'] is Map
+        ? Map<String, dynamic>.from(status['system'] as Map)
+        : <String, dynamic>{};
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          available ? Icons.memory : Icons.memory_outlined,
+          color: available ? Colors.greenAccent : Colors.orangeAccent,
+        ),
+        title: Text(
+          available ? 'ComfyUI lokal terhubung' : 'ComfyUI belum terhubung',
+        ),
+        subtitle: Text(
+          available
+              ? 'Wan 2.2 TI2V 5B · GPU lokal siap menerima antrean'
+              : (status['error']?.toString() ??
+                  'Jalankan ComfyUI dan pastikan COMFYUI_URL dapat dijangkau backend.'),
+        ),
+        trailing: IconButton(
+          tooltip: 'Periksa ComfyUI',
+          onPressed: () => setState(_reload),
+          icon: const Icon(Icons.refresh),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProviderStatusError() {
+    return const _InfoCard(
+      icon: Icons.memory_outlined,
+      message: 'Status ComfyUI tidak dapat diperiksa. Pastikan backend versi terbaru sudah berjalan.',
+    );
+  }
+
   Widget _buildVideoGenerations(List<Map<String, dynamic>> generations) {
     if (generations.isEmpty) {
       return const _InfoCard(
@@ -850,6 +895,24 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                 ),
               ],
             ),
+
+            const SizedBox(height: 12),
+            FutureBuilder<Map<String, dynamic>>(
+              future: _providerStatusFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Card(
+                    child: ListTile(
+                      leading: CircularProgressIndicator(),
+                      title: Text('Memeriksa ComfyUI lokal...'),
+                    ),
+                  );
+                }
+                if (snapshot.hasError) return _buildProviderStatusError();
+                return _buildProviderStatus(snapshot.data ?? {});
+              },
+            ),
+
             const SizedBox(height: 8),
             const Text(
               'Klip dibuat melalui ComfyUI lokal menggunakan GPU komputer Anda, tanpa biaya API per klip. '
