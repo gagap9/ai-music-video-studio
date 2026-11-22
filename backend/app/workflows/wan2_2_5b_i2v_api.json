@@ -1,4 +1,64 @@
 {
+  "3": {
+    "inputs": {
+      "seed": 8123456789,
+      "steps": 20,
+      "cfg": 5,
+      "sampler_name": "uni_pc",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "48",
+        0
+      ],
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "latent_image": [
+        "55",
+        0
+      ]
+    },
+    "class_type": "KSampler"
+  },
+  "6": {
+    "inputs": {
+      "text": "Cinematic live band performance, a musician performing naturally on stage, realistic anatomy and instrument handling, dramatic concert lighting, subtle camera motion, coherent composition, consistent character appearance.",
+      "clip": [
+        "38",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "7": {
+    "inputs": {
+      "text": "oversaturated, overexposed, static, blurry details, subtitles, text, watermark, low quality, jpeg artifacts, ugly, malformed hands, extra fingers, fused fingers, deformed face, unnatural limbs, duplicate body parts, frozen frame, messy background",
+      "clip": [
+        "38",
+        0
+      ]
+    },
+    "class_type": "CLIPTextEncode"
+  },
+  "8": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
+    },
+    "class_type": "VAEDecode"
+  },
   "37": {
     "inputs": {
       "unet_name": "wan2.2_ti2v_5B_fp16.safetensors",
@@ -20,33 +80,26 @@
     },
     "class_type": "VAELoader"
   },
-  "8": {
+  "48": {
     "inputs": {
-      "samples": ["3", 0],
-      "vae": ["39", 0]
+      "model": [
+        "37",
+        0
+      ],
+      "shift": 8
     },
-    "class_type": "VAEDecode"
-  },
-  "57": {
-    "inputs": {
-      "images": ["8", 0],
-      "fps": 24
-    },
-    "class_type": "CreateVideo"
-  },
-  "58": {
-    "inputs": {
-      "video": ["57", 0],
-      "filename_prefix": "ai_music_video/scene",
-      "format": "auto",
-      "codec": "auto"
-    },
-    "class_type": "SaveVideo"
+    "class_type": "ModelSamplingSD3"
   },
   "55": {
     "inputs": {
-      "vae": ["39", 0],
-      "start_image": ["56", 0],
+      "vae": [
+        "39",
+        0
+      ],
+      "start_image": [
+        "56",
+        0
+      ],
       "width": 1280,
       "height": 704,
       "length": 121,
@@ -60,41 +113,26 @@
     },
     "class_type": "LoadImage"
   },
-  "7": {
+  "57": {
     "inputs": {
-      "text": "oversaturated, overexposed, static, blurry details, subtitles, text, watermark, low quality, jpeg artifacts, ugly, malformed hands, extra fingers, fused fingers, deformed face, unnatural limbs, duplicate body parts, frozen frame, messy background",
-      "clip": ["38", 0]
+      "images": [
+        "8",
+        0
+      ],
+      "fps": 24
     },
-    "class_type": "CLIPTextEncode"
+    "class_type": "CreateVideo"
   },
-  "6": {
+  "58": {
     "inputs": {
-      "text": "Cinematic live band performance, a musician performing naturally on stage, realistic anatomy and instrument handling, dramatic concert lighting, subtle camera motion, coherent composition, consistent character appearance.",
-      "clip": ["38", 0]
+      "video": [
+        "57",
+        0
+      ],
+      "filename_prefix": "ai_music_video/scene",
+      "format": "auto",
+      "codec": "auto"
     },
-    "class_type": "CLIPTextEncode"
-  },
-  "3": {
-    "inputs": {
-      "seed": 8123456789,
-      "control_after_generate": "randomize",
-      "steps": 20,
-      "cfg": 5,
-      "sampler_name": "uni_pc",
-      "scheduler": "simple",
-      "denoise": 1,
-      "model": ["48", 0],
-      "positive": ["6", 0],
-      "negative": ["7", 0],
-      "latent_image": ["55", 0]
-    },
-    "class_type": "KSampler"
-  },
-  "48": {
-    "inputs": {
-      "model": ["37", 0],
-      "shift": 8
-    },
-    "class_type": "ModelSamplingSD3"
+    "class_type": "SaveVideo"
   }
 }
