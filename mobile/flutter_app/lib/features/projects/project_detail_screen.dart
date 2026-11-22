@@ -468,11 +468,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       }
       final base = authController.api.dio.options.baseUrl;
       final uri = Uri.parse(base).resolve('assets/$assetId/download');
-      controller = VideoPlayerController.networkUrl(
+      final player = VideoPlayerController.networkUrl(
         uri,
         httpHeaders: {'Authorization': 'Bearer $token'},
       );
-      await controller.initialize();
+      controller = player;
+      await player.initialize();
       if (!mounted) return;
 
       await showDialog<void>(
@@ -482,20 +483,20 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           content: SizedBox(
             width: 860,
             child: AspectRatio(
-              aspectRatio: controller!.value.aspectRatio,
-              child: VideoPlayer(controller),
+              aspectRatio: player.value.aspectRatio,
+              child: VideoPlayer(player),
             ),
           ),
           actions: [
             ValueListenableBuilder<VideoPlayerValue>(
-              valueListenable: controller,
+              valueListenable: player,
               builder: (context, value, child) => IconButton(
                 tooltip: value.isPlaying ? 'Jeda' : 'Putar',
                 onPressed: () {
                   if (value.isPlaying) {
-                    controller!.pause();
+                    player.pause();
                   } else {
-                    controller!.play();
+                    player.play();
                   }
                 },
                 icon: Icon(
