@@ -89,13 +89,32 @@ try {
     if (-not $apiReady) { throw "API belum sehat. Lihat docker compose logs api." }
 
     $pythonCheck = "import urllib.request; from app.core.config import settings; print(urllib.request.urlopen(settings.comfyui_url.rstrip('/') + '/system_stats', timeout=8).status)"
-    docker compose exec -T api python -c $pythonCheck
-    if ($LASTEXITCODE -ne 0) {
+    $apiComfyConnected = $false
+    for ($attempt = 0; $attempt -lt 15; $attempt++) {
+        $apiCheck = docker compose exec -T api python -c $pythonCheck 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $apiComfyConnected = $true
+            break
+        }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $apiComfyConnected) {
+        Write-Host ($apiCheck | Out-String)
         throw "Container API tidak dapat menjangkau ComfyUI. Periksa COMFYUI_URL dan firewall."
     }
-    docker compose exec -T worker python -c $pythonCheck
-    if ($LASTEXITCODE -ne 0) {
-        throw "Container worker tidak dapat menjangkau ComfyUI. Periksa COMFYUI_URL dan firewall."
+
+    $workerComfyConnected = $false
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        $workerCheck = docker compose exec -T worker python -c $pythonCheck 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $workerComfyConnected = $true
+            break
+        }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $workerComfyConnected) {
+        Write-Host ($workerCheck | Out-String)
+        throw "Worker belum siap atau tidak dapat menjangkau ComfyUI. Periksa docker compose logs worker, COMFYUI_URL, dan firewall."
     }
 
     Write-Host ""
