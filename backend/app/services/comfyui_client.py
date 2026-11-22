@@ -148,7 +148,7 @@ class ComfyUIClient:
             if isinstance(item, dict):
                 status = item.get("status") or {}
                 status_message = status.get("status_str")
-                if status_message == "error" or status.get("completed") is False:
+                if status_message == "error":
                     messages = status.get("messages") or []
                     raise ComfyUIError(
                         f"ComfyUI generation failed: {str(messages)[:1500]}"
