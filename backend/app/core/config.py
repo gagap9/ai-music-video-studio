@@ -24,8 +24,10 @@ class Settings(BaseSettings):
     s3_region: str = "auto"
     s3_url_expiry_seconds: int = 900
 
-    fal_key: str | None = None
-    fal_video_model: str = "fal-ai/wan/v2.7/image-to-video"
+    comfyui_url: str = "http://host.docker.internal:8188"
+    comfyui_workflow_path: str = "/app/app/workflows/wan2_2_5b_i2v_api.json"
+    comfyui_job_timeout_seconds: int = 7200
+    comfyui_poll_interval_seconds: int = 3
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
