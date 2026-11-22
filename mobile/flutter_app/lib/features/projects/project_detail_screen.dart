@@ -174,6 +174,13 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         _showMessage('Tetapkan band pada proyek dan unggah foto referensi karakter terlebih dahulu.');
         return;
       }
+      final aspectRatio = project['aspect_ratio']?.toString() ?? '16:9';
+      if (aspectRatio != '16:9' && aspectRatio != '9:16') {
+        _showMessage(
+          'Wan 2.2 lokal saat ini mendukung rasio 16:9 atau 9:16. Ubah rasio proyek terlebih dahulu.',
+        );
+        return;
+      }
 
       final analysisByAsset = <String, Map<String, dynamic>>{};
       for (final analysis in analyses) {
@@ -913,6 +920,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             const SizedBox(height: 8),
             const Text(
               'Klip dibuat melalui ComfyUI lokal menggunakan GPU komputer Anda, tanpa biaya API per klip. '
+              'Profil saat ini mendukung 16:9 landscape atau 9:16 portrait pada 720p-class. '
               'ComfyUI harus berjalan dan dapat dijangkau backend selama proses. '
               'Foto referensi diproses secara lokal; soundtrack MP3 asli digabungkan '
               'pada tahap rendering setelah klip selesai.',
