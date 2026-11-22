@@ -46,7 +46,7 @@ foreach ($model in $models) {
     }
 }
 
-$driveLetter = (Split-Path -Qualifier $root).TrimEnd(":\")
+$driveLetter = (Split-Path -Qualifier $root).TrimEnd(":")
 $drive = Get-PSDrive -Name $driveLetter
 $requiredBytes = $missingBytes + 1GB
 if ($drive.Free -lt $requiredBytes) {
