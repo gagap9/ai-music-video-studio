@@ -137,7 +137,21 @@ try {
             $escapedPath = $flutterDir.Replace("'", "''")
             $command = "Set-Location -LiteralPath '$escapedPath'; flutter run -d web-server --web-hostname 127.0.0.1 --web-port 5173"
             Start-Process powershell.exe -ArgumentList @("-NoExit", "-ExecutionPolicy", "Bypass", "-Command", $command) | Out-Null
-            Start-Process "http://localhost:5173"
+
+            $flutterReady = $false
+            for ($attempt = 0; $attempt -lt 60; $attempt++) {
+                Start-Sleep -Seconds 2
+                try {
+                    $null = Invoke-WebRequest -Uri "http://127.0.0.1:5173" -TimeoutSec 3
+                    $flutterReady = $true
+                    break
+                } catch { $flutterReady = $false }
+            }
+            if ($flutterReady) {
+                Start-Process "http://localhost:5173"
+            } else {
+                Write-Warning "Flutter Web belum merespons. Periksa jendela Flutter untuk melihat error."
+            }
         }
     } elseif (Get-Command flutter -ErrorAction SilentlyContinue) {
         Write-Host ""
