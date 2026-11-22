@@ -34,8 +34,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
   void _reload() {
-    _sceneFutures.clear();
-    _renderFutures.clear();
+    for (final id in _sceneFutures.keys.toList()) {
+      _sceneFutures[id] = _loadScenes(id);
+    }
+    for (final id in _renderFutures.keys.toList()) {
+      _renderFutures[id] = _loadRenders(id);
+    }
     _projectFuture = _loadProject();
     _assetsFuture = _loadAssets();
     _analysesFuture = _loadAnalyses();
@@ -417,6 +421,17 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
 
   Future<void> _startFinalRender(String generationId) async {
+    final existingRenders = await _loadRenders(generationId);
+    final hasActiveRender = existingRenders.any((render) {
+      final status = render['status']?.toString();
+      return status == 'queued' || status == 'processing';
+    });
+    if (hasActiveRender) {
+      _showMessage('Rendering video final untuk generasi ini masih berjalan.');
+      setState(() => _renderFutures[generationId] = _loadRenders(generationId));
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
