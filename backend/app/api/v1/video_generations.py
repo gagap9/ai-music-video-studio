@@ -12,10 +12,11 @@ from app.models.band import Character
 from app.models.media import MediaAsset, MusicAnalysis
 from app.models.project import Project
 from app.models.user import User
-from app.models.video import VideoGeneration, VideoScene
+from app.models.video import VideoGeneration, VideoScene, VideoRender
 from app.services.video_scenes import build_scene_prompt, build_scene_schedule
 from app.services.comfyui_client import ComfyUIClient
 from app.tasks.video_generation import generate_video_job
+from app.tasks.video_render import render_final_video
 
 router = APIRouter(tags=["Video Generation"])
 
@@ -64,6 +65,46 @@ class VideoSceneOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
+
+
+class VideoRenderOut(BaseModel):
+    id: str
+    generation_id: str
+    project_id: str
+    output_asset_id: str | None
+    status: str
+    resolution: str
+    aspect_ratio: str
+    fps: int
+    total_duration_seconds: float
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
+    download_path: str | None
+
+    model_config = {"from_attributes": True}
+
+
+def _serialize_render(render: VideoRender) -> VideoRenderOut:
+    return VideoRenderOut(
+        id=render.id,
+        generation_id=render.generation_id,
+        project_id=render.project_id,
+        output_asset_id=render.output_asset_id,
+        status=render.status,
+        resolution=render.resolution,
+        aspect_ratio=render.aspect_ratio,
+        fps=render.fps,
+        total_duration_seconds=render.total_duration_seconds,
+        error_message=render.error_message,
+        created_at=render.created_at,
+        updated_at=render.updated_at,
+        download_path=(
+            f"/api/v1/assets/{render.output_asset_id}/download"
+            if render.output_asset_id
+            else None
+        ),
+    )
 
 def _get_owned_generation(db: Session, user: User, generation_id: str) -> VideoGeneration:
     generation = db.query(VideoGeneration).filter(
@@ -377,3 +418,119 @@ def retry_video_generation(
         ) from exc
 
     return generation
+
+
+@router.post(
+    "/video-generations/{generation_id}/renders",
+    response_model=VideoRenderOut,
+    status_code=202,
+)
+def create_final_render(
+    generation_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    generation = _get_owned_generation(db, user, generation_id)
+    if generation.status != "completed":
+        raise HTTPException(
+            status_code=409,
+            detail="All AI scenes must finish before creating the final video.",
+        )
+
+    scenes = (
+        db.query(VideoScene)
+        .filter(VideoScene.generation_id == generation.id)
+        .order_by(VideoScene.sequence.asc())
+        .all()
+    )
+    if not scenes or any(
+        scene.status != "completed" or not scene.generated_asset_id
+        for scene in scenes
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="One or more AI scenes are not ready for final rendering.",
+        )
+
+    project = db.query(Project).filter(
+        Project.id == generation.project_id,
+        Project.user_id == user.id,
+    ).first()
+    if project is None:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if project.aspect_ratio not in ("16:9", "9:16"):
+        raise HTTPException(
+            status_code=422,
+            detail="Final rendering supports only 16:9 and 9:16 project ratios.",
+        )
+
+    render = VideoRender(
+        generation_id=generation.id,
+        user_id=user.id,
+        project_id=project.id,
+        status="queued",
+        resolution="720p",
+        aspect_ratio=project.aspect_ratio,
+        fps=max(1, min(int(project.fps), 60)),
+        total_duration_seconds=generation.total_duration_seconds,
+    )
+    db.add(render)
+    db.commit()
+    db.refresh(render)
+
+    try:
+        task = render_final_video.delay(render.id)
+        render.task_id = task.id
+        db.commit()
+        db.refresh(render)
+    except Exception as exc:
+        render.status = "failed"
+        render.error_message = "Final render worker could not be reached."
+        db.commit()
+        raise HTTPException(
+            status_code=503,
+            detail="Final render worker is unavailable. Please retry later.",
+        ) from exc
+
+    return _serialize_render(render)
+
+
+@router.get(
+    "/video-generations/{generation_id}/renders",
+    response_model=list[VideoRenderOut],
+)
+def list_final_renders(
+    generation_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    generation = _get_owned_generation(db, user, generation_id)
+    renders = (
+        db.query(VideoRender)
+        .filter(
+            VideoRender.generation_id == generation.id,
+            VideoRender.user_id == user.id,
+        )
+        .order_by(VideoRender.created_at.desc())
+        .all()
+    )
+    return [_serialize_render(render) for render in renders]
+
+
+@router.get(
+    "/video-renders/{render_id}",
+    response_model=VideoRenderOut,
+)
+def get_final_render(
+    render_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    render = db.query(VideoRender).filter(
+        VideoRender.id == render_id,
+        VideoRender.user_id == user.id,
+    ).first()
+    if render is None:
+        raise HTTPException(status_code=404, detail="Final render not found.")
+    return _serialize_render(render)
+
