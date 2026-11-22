@@ -1,7 +1,12 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
+
+import jwt
+from jwt import InvalidTokenError
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -15,6 +20,7 @@ from app.models.user import User
 from app.models.video import VideoGeneration, VideoScene, VideoRender
 from app.services.video_scenes import build_scene_prompt, build_scene_schedule
 from app.services.comfyui_client import ComfyUIClient
+from app.services.object_storage import ObjectStorage
 from app.tasks.video_generation import generate_video_job
 from app.tasks.video_render import render_final_video
 
@@ -418,6 +424,96 @@ def retry_video_generation(
         ) from exc
 
     return generation
+
+
+
+@router.get("/video-renders/{render_id}/playback-url")
+def create_render_playback_url(
+    render_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    render = db.query(VideoRender).filter(
+        VideoRender.id == render_id,
+        VideoRender.user_id == user.id,
+        VideoRender.status == "completed",
+        VideoRender.output_asset_id.is_not(None),
+    ).first()
+    if render is None:
+        raise HTTPException(status_code=404, detail="Completed video render not found.")
+
+    expires = datetime.now(timezone.utc) + timedelta(minutes=5)
+    token = jwt.encode(
+        {
+            "sub": user.id,
+            "scope": "video_stream",
+            "render_id": render.id,
+            "asset_id": render.output_asset_id,
+            "exp": expires,
+        },
+        settings.jwt_secret_key,
+        algorithm=settings.jwt_algorithm,
+    )
+    return {
+        "stream_path": (
+            f"video-renders/{render.id}/stream?token={quote(token, safe='')}"
+        ),
+        "expires_in": 300,
+    }
+
+
+@router.get("/video-renders/{render_id}/stream")
+def stream_final_render(
+    render_id: str,
+    token: str,
+    db: Session = Depends(get_db),
+):
+    try:
+        claims = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+            options={"require": ["sub", "scope", "render_id", "asset_id", "exp"]},
+        )
+    except InvalidTokenError as exc:
+        raise HTTPException(status_code=401, detail="Playback link is invalid or expired.") from exc
+
+    if claims.get("scope") != "video_stream" or claims.get("render_id") != render_id:
+        raise HTTPException(status_code=403, detail="Playback link is not valid for this video.")
+
+    render = db.query(VideoRender).filter(
+        VideoRender.id == render_id,
+        VideoRender.user_id == claims.get("sub"),
+        VideoRender.output_asset_id == claims.get("asset_id"),
+        VideoRender.status == "completed",
+    ).first()
+    if render is None:
+        raise HTTPException(status_code=404, detail="Video render is no longer available.")
+
+    asset = db.query(MediaAsset).filter(
+        MediaAsset.id == render.output_asset_id,
+        MediaAsset.user_id == render.user_id,
+        MediaAsset.project_id == render.project_id,
+        MediaAsset.purpose == "final_video",
+    ).first()
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Final MP4 file was not found.")
+
+    try:
+        target, is_remote = ObjectStorage().download_target(asset.storage_key)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Final MP4 file was not found.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Final video storage is unavailable.") from exc
+
+    if is_remote:
+        return RedirectResponse(target, status_code=307)
+    return FileResponse(
+        target,
+        media_type="video/mp4",
+        filename=asset.original_filename,
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post(
