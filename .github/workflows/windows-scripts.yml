@@ -1,0 +1,43 @@
+name: Windows Script Validation
+
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  powershell:
+    name: Parse Windows PowerShell scripts
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse ComfyUI setup and local startup scripts
+        shell: powershell
+        run: |
+          $scripts = @(
+            "scripts/setup_comfyui_wan22.ps1",
+            "scripts/start_local_studio.ps1"
+          )
+
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $parseErrors = $null
+            $resolvedPath = (Resolve-Path $script).Path
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              $resolvedPath,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+
+            if ($parseErrors.Count -gt 0) {
+              Write-Error "PowerShell syntax errors in $script"
+              $parseErrors | Format-List
+              exit 1
+            }
+
+            Write-Host "PowerShell syntax OK: $script"
+          }
