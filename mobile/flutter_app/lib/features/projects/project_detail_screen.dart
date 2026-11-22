@@ -584,9 +584,6 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
   Widget _buildProviderStatus(Map<String, dynamic> status) {
     final available = status['available'] == true;
-    final system = status['system'] is Map
-        ? Map<String, dynamic>.from(status['system'] as Map)
-        : <String, dynamic>{};
     return Card(
       child: ListTile(
         leading: Icon(
