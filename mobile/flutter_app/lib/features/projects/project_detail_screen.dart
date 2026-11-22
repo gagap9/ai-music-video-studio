@@ -422,6 +422,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
   Future<void> _startFinalRender(String generationId) async {
     final existingRenders = await _loadRenders(generationId);
+    if (!mounted) return;
     final hasActiveRender = existingRenders.any((render) {
       final status = render['status']?.toString();
       return status == 'queued' || status == 'processing';
@@ -454,7 +455,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     setState(() => _renderingFor.add(generationId));
     try {
