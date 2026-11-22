@@ -14,19 +14,29 @@ Plan for at least 18 GB free disk space for these files, plus temporary outputs 
 
 ## Install ComfyUI on Windows
 
-1. Install the official ComfyUI desktop or portable build from https://www.comfy.org/download.
+1. Install the official ComfyUI Windows portable or desktop build from https://www.comfy.org/download. For the Docker connection steps below, the portable build makes it easier to choose the server listen address.
 2. Update ComfyUI to a current version that includes the Wan 2.2 5B workflow nodes.
-3. Download the three model files from the official Comfy-Org repositories:
-   - Diffusion model: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors
-   - Text encoder: https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors
-   - VAE: https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors
-4. Put the files in these directories:
-   - ComfyUI/models/diffusion_models/
-   - ComfyUI/models/text_encoders/
-   - ComfyUI/models/vae/
-5. Start ComfyUI with its HTTP server listening on port 8188. When the API and worker run in Docker on the same Windows PC, use:
-   python main.py --listen 0.0.0.0 --port 8188
-6. Check that http://127.0.0.1:8188/system_stats returns JSON on the same computer.
+3. From the application repository root, run the included PowerShell downloader. Replace the path with the ComfyUI code folder (the folder that contains main.py), preferably on a drive with at least 18 GB free:
+
+   ~~~powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+   .\scripts\setup_comfyui_wan22.ps1 -ComfyUIRoot "D:\ComfyUI_windows_portable\ComfyUI"
+   ~~~
+
+   The script downloads the official diffusion model, text encoder, and VAE into the correct model folders. If a download is interrupted, rerun the script to resume it.
+4. For the Windows portable build, edit run_nvidia_gpu.bat in the portable folder so its existing ComfyUI main.py command also includes:
+
+   ~~~text
+   --listen 0.0.0.0 --port 8188
+   ~~~
+
+   Keep the existing embedded-Python and Windows portable arguments. The equivalent command is:
+
+   ~~~powershell
+   .\python_embeded\python.exe -s ComfyUI\main.py --windows-standalone-build --listen 0.0.0.0 --port 8188
+   ~~~
+
+5. Start ComfyUI and check that http://127.0.0.1:8188/system_stats returns JSON on the same computer.
 
 Do not expose port 8188 directly to the public internet. The ComfyUI server endpoint does not provide application-level authentication by default. Keep access restricted to your own computer/private network and configure Windows Firewall accordingly.
 
