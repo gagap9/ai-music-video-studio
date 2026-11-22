@@ -1,66 +1,66 @@
-# AI Music Video Studio — Foundation Starter
+# AI Music Video Studio
 
-Fondasi tahap pertama untuk aplikasi AI Music Video Studio.
+Aplikasi Flutter + FastAPI untuk membuat video musik dari MP3 dan karakter band menggunakan generasi video lokal.
 
-## Stack
-- Mobile: Flutter
-- Backend: FastAPI + SQLAlchemy
-- Database: PostgreSQL
-- Queue/cache: Redis
-- Local development: Docker Compose
+## Teknologi
 
-## Menjalankan backend
-1. Salin `.env.example` menjadi `.env`.
-2. Ganti `JWT_SECRET_KEY` dan password database.
-3. Jalankan:
+- **Mobile/Web:** Flutter
+- **Backend:** FastAPI, SQLAlchemy, PostgreSQL
+- **Queue:** Celery + Redis
+- **AI video:** ComfyUI + Wan 2.2 TI2V 5B (GPU lokal)
+- **Final rendering:** FFmpeg (CPU lokal)
+- **Storage:** local development atau S3-compatible object storage
 
-```powershell
-docker compose up --build -d
-docker compose logs -f api
-```
+## Fitur yang tersedia di source code
 
-4. Buka dokumentasi API: http://localhost:8000/docs
-5. Health check: http://localhost:8000/api/v1/health
+1. Akun pengguna dan autentikasi.
+2. Manajemen proyek, band, dan karakter.
+3. Upload foto karakter serta MP3.
+4. Analisis musik: durasi, perkiraan BPM, beat, dan nada dasar.
+5. Pembuatan klip sekitar lima detik per scene melalui ComfyUI Wan 2.2 TI2V 5B.
+6. Pemantauan status scene dan pengulangan scene yang gagal.
+7. Perakitan scene menjadi MP4 final, pemotongan sesuai timeline lagu, dan penggabungan MP3 asli melalui FFmpeg.
+8. Pratinjau MP4 final dengan tautan pemutaran singkat yang terautentikasi.
 
-## Menjalankan Flutter
-Pastikan Flutter SDK dan Android SDK sudah terpasang.
+Generasi video menggunakan GPU komputer sendiri, bukan API berbayar. Komputer harus tetap menyala selama generasi Wan dan rendering akhir. Model TI2V menggunakan gambar referensi dan prompt, bukan audio-driven motion; sinkronisasi gerakan instrumen dan lip-sync tidak dijamin.
 
-```powershell
-cd mobile/flutter_app
-flutter pub get
-flutter run
-```
+## Menjalankan secara lokal di Windows
 
-Untuk Android Emulator, base URL default menggunakan `10.0.2.2:8000`.
-Untuk perangkat fisik, ubah `ApiClient.baseUrl` di `lib/core/api_client.dart`
-menjadi alamat IP komputer pengembang pada jaringan lokal.
+Baca panduan lengkap: [Windows local startup](docs/windows-local-start.md).
 
-## Endpoint awal
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-- `GET /api/v1/projects`
-- `POST /api/v1/projects`
-- `GET /api/v1/projects/{project_id}`
-- `PATCH /api/v1/projects/{project_id}`
-- `DELETE /api/v1/projects/{project_id}`
-- `GET /api/v1/health`
+Setelah Docker Desktop, ComfyUI Portable, dan model Wan dipasang, jalankan dari folder repository:
 
-## Catatan tahap pertama
-Upload file foto dan MP3 belum diaktifkan pada starter ini. Tahap berikutnya adalah
-menambahkan object storage S3-compatible, signed upload URL, tabel asset, dan
-validasi media. Jangan menyimpan file media besar langsung di PostgreSQL.
+~~~powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\start_local_studio.ps1 -ComfyUIRoot "D:\ComfyUI_windows_portable\ComfyUI" -LaunchFlutter
+~~~
 
-## Keamanan
-- Ganti semua secret pada `.env`.
-- Gunakan HTTPS dan managed database saat deployment cloud.
-- Tambahkan rate limiting, email verification, refresh-token rotation,
-  audit log, dan kebijakan retensi sebelum rilis publik.
+Ganti lokasi folder ComfyUI dengan lokasi instalasi Anda. Skrip akan memeriksa model, menyalakan ComfyUI, membangun backend/worker, memeriksa koneksi antarlayanan, lalu menjalankan Flutter Web jika Flutter SDK tersedia.
 
+Untuk mengunduh model Wan, gunakan:
 
-## AI video generation (local and free)
+~~~powershell
+.\scripts\setup_comfyui_wan22.ps1 -ComfyUIRoot "D:\ComfyUI_windows_portable\ComfyUI"
+~~~
 
-Video generation uses local ComfyUI with Wan 2.2 TI2V 5B. No paid video-generation API key is required. See [ComfyUI local setup](docs/comfyui-local-setup.md) for model downloads, Windows setup, and Docker connection instructions. The ComfyUI GPU machine must remain on while video jobs are running.
+Jika file .env belum ada, salin .env.example, isi DB_PASSWORD dan JWT_SECRET_KEY, lalu jalankan startup script kembali. Jangan commit file .env atau secret.
 
+## Endpoint penting
 
-Final music-video rendering uses the local FFmpeg worker to assemble generated scenes and mux the original MP3. See [video generation docs](docs/video-generation.md).
+- GET /api/v1/health
+- GET /api/v1/video-provider/status
+- POST /api/v1/projects/{project_id}/video-generations
+- GET /api/v1/video-generations/{generation_id}
+- GET /api/v1/video-generations/{generation_id}/scenes
+- POST /api/v1/video-generations/{generation_id}/renders
+- GET /api/v1/video-generations/{generation_id}/renders
+- GET /api/v1/video-renders/{render_id}
+
+Dokumentasi API tersedia di http://localhost:8000/docs setelah backend berjalan.
+
+## Catatan penting
+
+- Model Wan 2.2 TI2V 5B berukuran besar (sekitar 16.9 GB total untuk diffusion, text encoder, dan VAE); siapkan ruang SSD tambahan untuk cache dan output.
+- Profil awal mendukung 16:9 dan 9:16 pada resolusi 720p-class.
+- Jangan membuka port ComfyUI 8188 ke internet publik.
+- Codespaces dapat digunakan untuk pengembangan kode, tetapi ComfyUI lokal di laptop tidak dapat dijangkau oleh worker Codespaces melalui host.docker.internal. Untuk generasi gratis, jalankan API dan worker pada komputer yang sama dengan ComfyUI atau gunakan jaringan privat yang aman.
