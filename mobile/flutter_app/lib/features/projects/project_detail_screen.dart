@@ -459,19 +459,20 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
-  Future<void> _previewFinalVideo(String assetId) async {
+  Future<void> _previewFinalVideo(String renderId) async {
     VideoPlayerController? controller;
     try {
-      final token = await authController.api.storage.readToken();
-      if (token == null || token.isEmpty) {
-        throw StateError('Sesi login tidak ditemukan. Silakan login kembali.');
+      final response = await authController.api.dio.get(
+        'video-renders/$renderId/playback-url',
+      );
+      final playback = Map<String, dynamic>.from(response.data as Map);
+      final streamPath = playback['stream_path']?.toString();
+      if (streamPath == null || streamPath.isEmpty) {
+        throw StateError('Tautan pratinjau video tidak tersedia.');
       }
       final base = authController.api.dio.options.baseUrl;
-      final uri = Uri.parse(base).resolve('assets/$assetId/download');
-      final player = VideoPlayerController.networkUrl(
-        uri,
-        httpHeaders: {'Authorization': 'Bearer $token'},
-      );
+      final uri = Uri.parse(base).resolve(streamPath);
+      final player = VideoPlayerController.networkUrl(uri);
       controller = player;
       await player.initialize();
       if (!mounted) return;
@@ -556,7 +557,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           trailing: completed
               ? IconButton(
                   tooltip: 'Putar pratinjau video',
-                  onPressed: () => _previewFinalVideo(assetId),
+                  onPressed: () => _previewFinalVideo(render['id'].toString()),
                   icon: const Icon(Icons.play_circle_outline),
                 )
               : null,
