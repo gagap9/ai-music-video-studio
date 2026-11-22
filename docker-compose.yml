@@ -15,8 +15,6 @@ services:
     volumes:
       - ./backend:/app
       - media_data:/app/media
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   worker:
@@ -34,8 +32,6 @@ services:
     volumes:
       - ./backend:/app
       - media_data:/app/media
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   db:
