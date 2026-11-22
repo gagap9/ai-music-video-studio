@@ -20,7 +20,7 @@ For full model installation, Windows GPU configuration, Docker connectivity, and
 - Input to video model: character reference image and scene prompt.
 - Original MP3: analyzed for duration/BPM and reserved as the final soundtrack; it is not sent as an audio-driven input to this TI2V workflow.
 
-The app currently restricts this profile to five-second clips. Longer songs are split into sequential scenes. The final renderer in Phase 5 will trim/assemble clips to the music timeline and mux the original MP3.
+The app currently restricts this profile to five-second clips. Longer songs are split into sequential scenes. The final renderer assembles clips to the music timeline and muxes the original MP3.
 
 ## API
 
@@ -63,4 +63,30 @@ Generated MP4s are saved as project media assets and can be retrieved with:
 
 The local ComfyUI core and local model weights can be used without a paid per-request API. The user provides the GPU, electricity, disk space, and time. The Wan 2.2 model can be slow on an 8 GB laptop GPU because it uses model offloading.
 
-The image-to-video workflow does not guarantee exact instrument fingering, lip-sync, or frame-accurate beat synchronization. It produces individual video clips, not the final full-length music video. Timeline assembly and final audio rendering are Phase 5 work.
+The image-to-video workflow does not guarantee exact instrument fingering, lip-sync, or frame-accurate beat synchronization. It produces individual clips; the local FFmpeg renderer assembles them and adds the original MP3 as the final soundtrack.
+
+
+## Final video rendering (local FFmpeg)
+
+After all scenes in a generation show COMPLETED, create the final MP4:
+
+~~~http
+POST /api/v1/video-generations/{generation_id}/renders
+Authorization: Bearer <access_token>
+~~~
+
+The render worker:
+1. verifies that all scene files exist and their time ranges are contiguous;
+2. trims each five-second Wan clip to its exact song-timeline interval;
+3. scales/crops each clip to 1280x720 (16:9) or 720x1280 (9:16), then applies the project FPS;
+4. concatenates clips in sequence and muxes the original project MP3 as the soundtrack;
+5. encodes H.264/AAC MP4 and saves it as a project media asset with purpose final_video.
+
+Read render jobs:
+
+- GET /api/v1/video-generations/{generation_id}/renders
+- GET /api/v1/video-renders/{render_id}
+
+The Flutter project screen includes a **Buat video final** action after scene generation completes and a preview button after final rendering succeeds.
+
+Rendering uses CPU/FFmpeg, not the Wan GPU. Keep the local API/worker and storage online until the render finishes. The output is limited by MAX_FINAL_VIDEO_MB (default 4096 MB) and RENDER_JOB_TIMEOUT_SECONDS (default 21600 seconds). Re-running the render endpoint creates a new render job/output; it does not incur a video-generation API charge.
