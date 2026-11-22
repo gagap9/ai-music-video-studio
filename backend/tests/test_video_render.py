@@ -8,6 +8,7 @@ from sqlalchemy import create_engine
 
 from app.core.database import Base
 from app.services.video_render import build_filter_graph, render_dimensions
+from app.models import VideoRender
 
 
 def test_final_render_dimensions_for_landscape_and_portrait():
