@@ -45,7 +45,23 @@ class ComfyUIClient:
                 "error": str(exc)[:500],
             }
 
-    def _workflow(self, image_name: str, prompt: str, seed: int) -> dict[str, Any]:
+    def _workflow(
+        self,
+        image_name: str,
+        prompt: str,
+        seed: int,
+        aspect_ratio: str,
+    ) -> dict[str, Any]:
+        dimensions = {
+            "16:9": (1280, 704),
+            "9:16": (704, 1280),
+        }
+        if aspect_ratio not in dimensions:
+            raise ComfyUIError(
+                "Wan 2.2 TI2V 5B currently supports the configured 16:9 and 9:16 "
+                "720p profiles. Change the project aspect ratio to one of these."
+            )
+
         template_path = Path(settings.comfyui_workflow_path)
         if not template_path.is_file():
             raise ComfyUIError(
@@ -54,15 +70,18 @@ class ComfyUIClient:
         try:
             workflow = json.loads(template_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            raise ComfyUIError("The ComfyUI API workflow JSON is invalid.") from exc
+            raise ComfyUIError("The ComfyUI workflow JSON is invalid.") from exc
 
-        required_nodes = {"3", "6", "56", "58"}
+        required_nodes = {"3", "6", "55", "56", "58"}
         if not required_nodes.issubset(workflow):
             raise ComfyUIError(
-                "The ComfyUI workflow is missing required node IDs (3, 6, 56, 58). "
+                "The ComfyUI workflow is missing required node IDs (3, 6, 55, 56, 58). "
                 "Use the bundled Wan 2.2 TI2V 5B API workflow."
             )
 
+        width, height = dimensions[aspect_ratio]
+        workflow["55"]["inputs"]["width"] = width
+        workflow["55"]["inputs"]["height"] = height
         workflow["56"]["inputs"]["image"] = image_name
         workflow["6"]["inputs"]["text"] = prompt
         workflow["3"]["inputs"]["seed"] = seed
@@ -205,10 +224,11 @@ class ComfyUIClient:
         image_path: str,
         prompt: str,
         seed: int,
+        aspect_ratio: str,
         destination: str,
     ) -> int:
         image_name = self.upload_image(image_path)
-        workflow = self._workflow(image_name, prompt, seed)
+        workflow = self._workflow(image_name, prompt, seed, aspect_ratio)
         prompt_id = self.submit(copy.deepcopy(workflow))
         metadata = self.wait_for_video(prompt_id)
         return self.download_video(metadata, destination)
