@@ -98,7 +98,12 @@ class ObjectStorage:
             return str(target), False
         if self.backend == "s3":
             client = self._s3_client()
-            handle = tempfile.NamedTemporaryFile(prefix="music-analysis-", suffix=".mp3", delete=False)
+            suffix = Path(key).suffix or ".bin"
+            handle = tempfile.NamedTemporaryFile(
+                prefix="media-download-",
+                suffix=suffix,
+                delete=False,
+            )
             try:
                 with handle:
                     client.download_fileobj(settings.s3_bucket, key, handle)
