@@ -3,24 +3,34 @@ import pytest
 from app.services.video_scenes import build_scene_prompt, build_scene_schedule
 
 
-def test_schedule_covers_full_track():
-    scenes = build_scene_schedule(23.4, 10)
-    assert scenes[0]["start_seconds"] == 0
+def test_schedule_covers_full_track_without_gaps_or_overlaps():
+    scenes = build_scene_schedule(23.4, 5)
+    assert [scene["start_seconds"] for scene in scenes] == [
+        0,
+        5,
+        10,
+        15,
+        20,
+    ]
     assert scenes[-1]["end_seconds"] == pytest.approx(23.4)
-    assert [scene["duration_seconds"] for scene in scenes] == [10, 10, 4]
+    assert [scene["duration_seconds"] for scene in scenes] == [5, 5, 5, 5, 4]
+
+    for previous, current in zip(scenes, scenes[1:]):
+        assert previous["end_seconds"] == pytest.approx(current["start_seconds"])
 
 
-def test_schedule_uses_minimum_provider_duration_for_short_tail():
-    scenes = build_scene_schedule(11, 10)
-    assert scenes[-1]["duration_seconds"] == 2
+def test_schedule_keeps_short_final_scene_contiguous():
+    scenes = build_scene_schedule(11, 5)
+    assert len(scenes) == 3
+    assert scenes[-1]["start_seconds"] == 10
     assert scenes[-1]["end_seconds"] == 11
-    assert scenes[-1]["start_seconds"] == 9
+    assert scenes[-1]["duration_seconds"] == 1
 
 
-@pytest.mark.parametrize("duration", [0, 1.5, float("inf"), float("nan")])
+@pytest.mark.parametrize("duration", [0, 0.5, float("inf"), float("nan")])
 def test_schedule_rejects_invalid_track_length(duration):
     with pytest.raises(ValueError):
-        build_scene_schedule(duration, 10)
+        build_scene_schedule(duration, 5)
 
 
 def test_schedule_rejects_unsupported_clip_duration():

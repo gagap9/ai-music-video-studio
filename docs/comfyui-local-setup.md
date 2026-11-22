@@ -48,7 +48,7 @@ For Docker Desktop running on the same Windows PC, the default in .env.example i
 
 COMFYUI_URL=http://host.docker.internal:8188
 
-The compose file maps host.docker.internal to the Docker host for the API and worker containers. If ComfyUI runs on another machine, set COMFYUI_URL to that machine's private network URL. Do not use a public unauthenticated tunnel.
+Docker Desktop provides host.docker.internal for the API and worker containers. If ComfyUI runs on another machine, set COMFYUI_URL to that machine's private network URL. Do not use a public unauthenticated tunnel.
 
 Important: a backend/worker running in GitHub Codespaces cannot reach ComfyUI running on your separate Windows laptop through host.docker.internal. That hostname points to the Codespaces machine, not the laptop. For a free local-GPU setup, run the API and worker on the same PC as ComfyUI, or use a properly secured private network connection. Codespaces can still be used to edit and review the source code.
 
@@ -58,7 +58,7 @@ The bundled API workflow is backend/app/workflows/wan2_2_5b_i2v_api.json. It gen
 
 The backend uploads each character reference image to the local ComfyUI /upload/image endpoint, submits the workflow to /prompt, polls /history/{prompt_id}, then downloads the saved video through /view. It stores the resulting MP4 as a project media asset.
 
-The MP3 is analyzed by the existing backend pipeline to estimate song duration and BPM and to determine the scene schedule. Wan 2.2 TI2V 5B receives the character image and text prompt; this workflow does not use the MP3 as an audio-driven performance input. The original MP3 remains the authoritative soundtrack for the later final-rendering phase. Music-aware scene cutting, beat-aligned editing, final audio muxing, and export are Phase 5 work.
+The MP3 is analyzed by the existing backend pipeline to estimate song duration and BPM and to determine the scene schedule. Wan 2.2 TI2V 5B receives the character image and text prompt; this workflow does not use the MP3 as an audio-driven performance input. When all scenes complete, the local FFmpeg renderer trims and concatenates them on the song timeline and muxes the original MP3 as the authoritative soundtrack.
 
 Exact instrument fingering, lip-sync, and beat-level performance synchronization are not guaranteed by this model.
 
@@ -98,3 +98,8 @@ Retry failed scenes:
 ## Cost
 
 ComfyUI and the local Wan model are open-source/free to run on your own hardware. The application does not send video requests to a paid generation API. There is no per-clip provider bill, but there are still electricity, hardware-wear, storage, and time costs. Do not use Comfy Cloud or paid Comfy API deployments for this local-only configuration.
+
+
+## Final render
+
+After the scene generation job reaches COMPLETED, use the Flutter **Buat video final** action. The Celery worker uses FFmpeg to trim each clip to its timeline interval, assemble the full-length video, and add the original MP3 soundtrack. The output is saved in project media storage as a final MP4. Rendering runs on the API/worker host CPU; it does not use a paid rendering API.

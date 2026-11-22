@@ -61,3 +61,6 @@ validasi media. Jangan menyimpan file media besar langsung di PostgreSQL.
 ## AI video generation (local and free)
 
 Video generation uses local ComfyUI with Wan 2.2 TI2V 5B. No paid video-generation API key is required. See [ComfyUI local setup](docs/comfyui-local-setup.md) for model downloads, Windows setup, and Docker connection instructions. The ComfyUI GPU machine must remain on while video jobs are running.
+
+
+Final music-video rendering uses the local FFmpeg worker to assemble generated scenes and mux the original MP3. See [video generation docs](docs/video-generation.md).

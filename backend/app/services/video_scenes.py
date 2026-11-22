@@ -5,9 +5,9 @@ def build_scene_schedule(
     total_duration_seconds: float,
     scene_duration_seconds: int,
 ) -> list[dict[str, float | int]]:
-    """Split a track into provider-supported clips while covering its full timeline."""
-    if not math.isfinite(total_duration_seconds) or total_duration_seconds < 2:
-        raise ValueError("The analyzed music track must be at least 2 seconds long.")
+    """Split the original song into contiguous non-overlapping scene intervals."""
+    if not math.isfinite(total_duration_seconds) or total_duration_seconds < 1:
+        raise ValueError("The analyzed music track must be at least 1 second long.")
     if scene_duration_seconds not in (5, 10, 15):
         raise ValueError("Scene duration must be 5, 10, or 15 seconds.")
 
@@ -17,21 +17,14 @@ def build_scene_schedule(
 
     while cursor < total_duration_seconds:
         remaining = total_duration_seconds - cursor
-        if remaining < 2:
-            # The provider does not accept a clip shorter than two seconds.
-            # Start the final clip slightly earlier; the final render will trim overlaps.
-            cursor = max(0.0, total_duration_seconds - 2.0)
-            clip_duration = 2
-        else:
-            clip_duration = min(scene_duration_seconds, max(2, math.ceil(remaining)))
-
-        end = min(total_duration_seconds, cursor + clip_duration)
+        timeline_duration = min(float(scene_duration_seconds), remaining)
+        end = min(total_duration_seconds, cursor + timeline_duration)
         scenes.append(
             {
                 "sequence": sequence,
                 "start_seconds": round(cursor, 3),
                 "end_seconds": round(end, 3),
-                "duration_seconds": int(clip_duration),
+                "duration_seconds": max(1, math.ceil(timeline_duration)),
             }
         )
         sequence += 1

@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     comfyui_workflow_path: str = "/app/app/workflows/wan2_2_5b_i2v_api.json"
     comfyui_job_timeout_seconds: int = 7200
     comfyui_poll_interval_seconds: int = 3
+    max_final_video_mb: int = 4096
+    render_job_timeout_seconds: int = 21600
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

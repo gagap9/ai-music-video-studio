@@ -9,6 +9,7 @@ celery_app = Celery(
     include=[
         "app.tasks.music_analysis",
         "app.tasks.video_generation",
+        "app.tasks.video_render",
     ],
 )
 celery_app.conf.update(

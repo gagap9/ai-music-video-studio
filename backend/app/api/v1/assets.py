@@ -12,7 +12,7 @@ from app.models.band import Band, Character
 from app.models.media import MediaAsset
 from app.models.project import Project
 from app.models.user import User
-from app.models.video import VideoGeneration, VideoScene
+from app.models.video import VideoGeneration, VideoScene, VideoRender
 from app.schemas import AssetOut
 from app.services.media_validation import (
     validate_file_signature,
@@ -202,6 +202,16 @@ def delete_asset(
             raise HTTPException(
                 status_code=409,
                 detail="This audio is referenced by a video generation and cannot be deleted.",
+            )
+
+    if asset.purpose == "final_video":
+        referenced_render = db.query(VideoRender.id).filter(
+            VideoRender.output_asset_id == asset.id
+        ).first()
+        if referenced_render:
+            raise HTTPException(
+                status_code=409,
+                detail="This file is the output of a saved video render and cannot be deleted yet.",
             )
 
     # A reference image must remain available while a generation is still running.

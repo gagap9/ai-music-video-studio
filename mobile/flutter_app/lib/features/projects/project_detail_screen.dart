@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../core/auth_controller.dart';
 
@@ -20,6 +21,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   late Future<List<Map<String, dynamic>>> _generationsFuture;
   late Future<Map<String, dynamic>> _providerStatusFuture;
   final Map<String, Future<List<Map<String, dynamic>>>> _sceneFutures = {};
+  final Map<String, Future<List<Map<String, dynamic>>>> _renderFutures = {};
+  final Set<String> _renderingFor = {};
   bool _uploading = false;
   bool _creatingGeneration = false;
   String? _startingAnalysisFor;
@@ -31,7 +34,12 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   }
 
   void _reload() {
-    _sceneFutures.clear();
+    for (final id in _sceneFutures.keys.toList()) {
+      _sceneFutures[id] = _loadScenes(id);
+    }
+    for (final id in _renderFutures.keys.toList()) {
+      _renderFutures[id] = _loadRenders(id);
+    }
     _projectFuture = _loadProject();
     _assetsFuture = _loadAssets();
     _analysesFuture = _loadAnalyses();
@@ -82,6 +90,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   Future<Map<String, dynamic>> _loadProviderStatus() async {
     final response = await authController.api.dio.get('video-provider/status');
     return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<List<Map<String, dynamic>>> _loadRenders(String generationId) async {
+    final response = await authController.api.dio.get(
+      'video-generations/$generationId/renders',
+    );
+    if (response.data is! List) return [];
+    return (response.data as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
   }
 
   Future<List<Map<String, dynamic>>> _loadScenes(String generationId) async {
@@ -401,6 +419,169 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
   }
 
+
+  Future<void> _startFinalRender(String generationId) async {
+    final existingRenders = await _loadRenders(generationId);
+    if (!mounted) return;
+    final hasActiveRender = existingRenders.any((render) {
+      final status = render['status']?.toString();
+      return status == 'queued' || status == 'processing';
+    });
+    if (hasActiveRender) {
+      _showMessage('Rendering video final untuk generasi ini masih berjalan.');
+      setState(() => _renderFutures[generationId] = _loadRenders(generationId));
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Buat video musik final?'),
+        content: const Text(
+          'FFmpeg akan menggabungkan semua scene, menyesuaikan ukuran video '
+          'dan frame rate, lalu memasukkan MP3 asli sebagai soundtrack. '
+          'Proses memakai CPU, ruang penyimpanan, dan komputer harus tetap menyala. '
+          'Tidak ada biaya API video.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Mulai rendering'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+
+    setState(() => _renderingFor.add(generationId));
+    try {
+      await authController.api.dio.post(
+        'video-generations/$generationId/renders',
+      );
+      if (!mounted) return;
+      setState(() {
+        _renderFutures[generationId] = _loadRenders(generationId);
+        _generationsFuture = _loadGenerations();
+      });
+      _showMessage('Rendering video final dimasukkan ke antrean.');
+    } catch (error) {
+      if (mounted) _showMessage(_errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _renderingFor.remove(generationId));
+    }
+  }
+
+  Future<void> _previewFinalVideo(String renderId) async {
+    VideoPlayerController? controller;
+    try {
+      final response = await authController.api.dio.get(
+        'video-renders/$renderId/playback-url',
+      );
+      final playback = Map<String, dynamic>.from(response.data as Map);
+      final streamPath = playback['stream_path']?.toString();
+      if (streamPath == null || streamPath.isEmpty) {
+        throw StateError('Tautan pratinjau video tidak tersedia.');
+      }
+      final base = authController.api.dio.options.baseUrl;
+      final uri = Uri.parse(base).resolve(streamPath);
+      final player = VideoPlayerController.networkUrl(uri);
+      controller = player;
+      await player.initialize();
+      if (!mounted) return;
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Pratinjau video musik'),
+          content: SizedBox(
+            width: 860,
+            child: AspectRatio(
+              aspectRatio: player.value.aspectRatio,
+              child: VideoPlayer(player),
+            ),
+          ),
+          actions: [
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: player,
+              builder: (context, value, child) => IconButton(
+                tooltip: value.isPlaying ? 'Jeda' : 'Putar',
+                onPressed: () {
+                  if (value.isPlaying) {
+                    player.pause();
+                  } else {
+                    player.play();
+                  }
+                },
+                icon: Icon(
+                  value.isPlaying ? Icons.pause_circle : Icons.play_circle,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Tutup'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) _showMessage('Video tidak dapat diputar: $error');
+    } finally {
+      await controller?.dispose();
+    }
+  }
+
+  Widget _buildVideoRenders(List<Map<String, dynamic>> renders) {
+    if (renders.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Text('Belum ada proses rendering final.'),
+      );
+    }
+
+    return Column(
+      children: renders.map((render) {
+        final status = render['status']?.toString() ?? 'unknown';
+        final assetId = render['output_asset_id']?.toString();
+        final failed = status == 'failed';
+        final completed = status == 'completed' && assetId != null;
+        return ListTile(
+          dense: true,
+          leading: Icon(
+            completed
+                ? Icons.video_file
+                : failed
+                    ? Icons.error_outline
+                    : Icons.hourglass_top,
+            color: completed
+                ? Colors.greenAccent
+                : failed
+                    ? Colors.redAccent
+                    : Theme.of(context).colorScheme.primary,
+          ),
+          title: Text('Video final · ${status.toUpperCase()}'),
+          subtitle: Text(
+            '${render['resolution'] ?? '720p'} · '
+            '${render['aspect_ratio'] ?? '16:9'} · '
+            '${_formatDuration(render['total_duration_seconds'])}'
+            '${failed && render['error_message'] != null ? '\n${render['error_message']}' : ''}',
+          ),
+          trailing: completed
+              ? IconButton(
+                  tooltip: 'Putar pratinjau video',
+                  onPressed: () => _previewFinalVideo(render['id'].toString()),
+                  icon: const Icon(Icons.play_circle_outline),
+                )
+              : null,
+        );
+      }).toList(),
+    );
+  }
+
   Future<void> _deleteAsset(String assetId) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -669,8 +850,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   )
                 : const Icon(Icons.expand_more),
             onExpansionChanged: (expanded) {
-              if (expanded && id.isNotEmpty && !_sceneFutures.containsKey(id)) {
-                setState(() => _sceneFutures[id] = _loadScenes(id));
+              if (expanded && id.isNotEmpty) {
+                setState(() {
+                  _sceneFutures.putIfAbsent(id, () => _loadScenes(id));
+                  _renderFutures.putIfAbsent(id, () => _loadRenders(id));
+                });
               }
             },
             children: [
@@ -729,6 +913,52 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                         );
                       }).toList(),
                     );
+                  },
+                ),
+              if (status == 'completed')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: _renderingFor.contains(id) || id.isEmpty
+                          ? null
+                          : () => _startFinalRender(id),
+                      icon: _renderingFor.contains(id)
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.movie_creation_outlined),
+                      label: Text(
+                        _renderingFor.contains(id)
+                            ? 'Menyiapkan...'
+                            : 'Buat video final',
+                      ),
+                    ),
+                  ),
+                ),
+              if (id.isNotEmpty)
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _renderFutures[id],
+                  builder: (context, snapshot) {
+                    if (_renderFutures[id] == null) {
+                      return const SizedBox.shrink();
+                    }
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: LinearProgressIndicator(),
+                      );
+                    }
+                    if (snapshot.hasError) {
+                      return const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Status rendering tidak dapat dimuat.'),
+                      );
+                    }
+                    return _buildVideoRenders(snapshot.data ?? []);
                   },
                 ),
             ],
