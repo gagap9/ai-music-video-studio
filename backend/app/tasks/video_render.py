@@ -10,58 +10,10 @@ from app.models.media import MediaAsset
 from app.models.project import Project
 from app.models.video import VideoGeneration, VideoRender, VideoScene
 from app.services.object_storage import ObjectStorage
+from app.services.video_render import build_filter_graph, render_dimensions
 from app.tasks.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
-
-
-def _render_dimensions(aspect_ratio: str) -> tuple[int, int]:
-    if aspect_ratio == "16:9":
-        return 1280, 720
-    if aspect_ratio == "9:16":
-        return 720, 1280
-    raise ValueError("Final rendering supports only 16:9 or 9:16 projects.")
-
-
-def _build_filter_graph(
-    scene_durations: list[float],
-    *,
-    width: int,
-    height: int,
-    fps: int,
-    audio_input_index: int,
-    total_duration: float,
-) -> str:
-    filters: list[str] = []
-    concat_inputs: list[str] = []
-
-    for index, duration in enumerate(scene_durations):
-        label = f"v{index}"
-        filters.append(
-            f"[{index}:v:0]"
-            f"trim=start=0:duration={duration:.6f},"
-            "setpts=PTS-STARTPTS,"
-            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-            f"crop={width}:{height},"
-            "setsar=1,"
-            f"fps={fps},"
-            "format=yuv420p"
-            f"[{label}]"
-        )
-        concat_inputs.append(f"[{label}]")
-
-    filters.append(
-        "".join(concat_inputs)
-        + f"concat=n={len(scene_durations)}:v=1:a=0[vout]"
-    )
-    filters.append(
-        f"[{audio_input_index}:a:0]"
-        f"atrim=duration={total_duration:.6f},"
-        "asetpts=PTS-STARTPTS,"
-        "aresample=async=1:first_pts=0"
-        "[aout]"
-    )
-    return ";".join(filters)
 
 
 @celery_app.task(
@@ -167,7 +119,7 @@ def render_final_video(self, render_id: str) -> None:
         if is_temporary:
             temp_paths.append(music_path)
 
-        width, height = _render_dimensions(project.aspect_ratio)
+        width, height = render_dimensions(project.aspect_ratio)
         fps = max(1, min(int(project.fps), 60))
 
         output_handle = tempfile.NamedTemporaryFile(
@@ -180,7 +132,7 @@ def render_final_video(self, render_id: str) -> None:
         temp_paths.append(output_path)
 
         audio_input_index = len(scene_paths)
-        filter_graph = _build_filter_graph(
+        filter_graph = build_filter_graph(
             scene_durations,
             width=width,
             height=height,
