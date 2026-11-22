@@ -4,7 +4,7 @@ The application uses a locally hosted ComfyUI instance with the official Wan 2.2
 
 ## Hardware and storage
 
-The target workflow is Wan 2.2 TI2V 5B. ComfyUI documents this workflow as suitable for 8 GB VRAM with native model offloading. The model files are large:
+The target workflow is Wan 2.2 TI2V 5B. The official ComfyUI tutorial states that the 5B workflow should fit on 8 GB VRAM with ComfyUI native model offloading. This is a target, not a guarantee: generation may still fail or run slowly depending on system RAM, VAE decode memory, background GPU use, ComfyUI version, and other settings. Your RTX 4060 Laptop GPU has 8 GB VRAM, so this is the lighter local profile to try first. See the [ComfyUI Wan 2.2 tutorial](https://docs.comfy.org/tutorials/video/wan/wan2_2) and the [Wan 2.2 TI2V 5B model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B). The model card lists the model license as Apache 2.0. The model files are large:
 
 - Diffusion model: wan2.2_ti2v_5B_fp16.safetensors (about 9.31 GB)
 - Text encoder: umt5_xxl_fp8_e4m3fn_scaled.safetensors (about 6.27 GB)
@@ -54,7 +54,7 @@ Important: a backend/worker running in GitHub Codespaces cannot reach ComfyUI ru
 
 ## Workflow and generation behavior
 
-The bundled API workflow is backend/app/workflows/wan2_2_5b_i2v_api.json. It generates image-to-video scenes at 1280x704, 24 FPS, 121 frames (about five seconds). The app currently restricts this model profile to 5-second clips at 720p.
+The bundled API workflow is backend/app/workflows/wan2_2_5b_i2v_api.json. It generates image-to-video scenes at 24 FPS and 121 frames (about five seconds). The app supports 16:9 landscape (1280x704) and 9:16 portrait (704x1280) at the 720p-class Wan profile. Other ratios (such as 1:1 or 4:5) are rejected for video generation until a matching workflow profile is added.
 
 The backend uploads each character reference image to the local ComfyUI /upload/image endpoint, submits the workflow to /prompt, polls /history/{prompt_id}, then downloads the saved video through /view. It stores the resulting MP4 as a project media asset.
 
