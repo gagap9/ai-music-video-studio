@@ -6,6 +6,7 @@ from pathlib import Path
 
 from app.core.database import SessionLocal
 from app.models.media import MediaAsset
+from app.models.project import Project
 from app.models.video import VideoGeneration, VideoScene
 from app.services.comfyui_client import ComfyUIClient
 from app.services.object_storage import ObjectStorage
@@ -49,6 +50,13 @@ def generate_video_job(self, generation_id: str) -> None:
         db.commit()
 
         storage = ObjectStorage()
+        project = db.query(Project).filter(
+            Project.id == generation.project_id,
+            Project.user_id == generation.user_id,
+        ).first()
+        if project is None:
+            raise RuntimeError("Project for this video generation no longer exists.")
+
         scenes = (
             db.query(VideoScene)
             .filter(VideoScene.generation_id == generation.id)
@@ -92,6 +100,7 @@ def generate_video_job(self, generation_id: str) -> None:
                 image_path=image_path,
                 prompt=scene.prompt,
                 seed=random.randint(1, 2**63 - 1),
+                aspect_ratio=project.aspect_ratio,
                 destination=output_path,
             )
 
