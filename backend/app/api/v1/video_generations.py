@@ -111,6 +111,14 @@ def create_video_generation(
     ).first()
     if project is None:
         raise HTTPException(status_code=404, detail="Project not found.")
+    if project.aspect_ratio not in ("16:9", "9:16"):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "The current Wan 2.2 TI2V 5B profile supports only 16:9 landscape "
+                "and 9:16 portrait. Change the project aspect ratio before generating."
+            ),
+        )
 
     music_asset = db.query(MediaAsset).filter(
         MediaAsset.id == payload.music_asset_id,
