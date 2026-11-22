@@ -29,6 +29,7 @@ def test_workflow_builder_injects_image_prompt_and_seed():
         image_name="reference.png",
         prompt="An Acehnese ethnic-rock band performs on stage.",
         seed=12345,
+        aspect_ratio="16:9",
     )
 
     assert workflow["56"]["inputs"]["image"] == "reference.png"
@@ -39,3 +40,29 @@ def test_workflow_builder_injects_image_prompt_and_seed():
     assert workflow["58"]["inputs"]["filename_prefix"].startswith(
         "ai_music_video/"
     )
+
+
+def test_workflow_builder_supports_native_portrait_profile():
+    client = ComfyUIClient(base_url="http://127.0.0.1:8188")
+    workflow = client._workflow(
+        image_name="reference.png",
+        prompt="Portrait video",
+        seed=42,
+        aspect_ratio="9:16",
+    )
+    assert workflow["55"]["inputs"]["width"] == 704
+    assert workflow["55"]["inputs"]["height"] == 1280
+
+
+def test_workflow_builder_rejects_unsupported_aspect_ratio():
+    import pytest
+    from app.services.comfyui_client import ComfyUIError
+
+    client = ComfyUIClient(base_url="http://127.0.0.1:8188")
+    with pytest.raises(ComfyUIError):
+        client._workflow(
+            image_name="reference.png",
+            prompt="Square video",
+            seed=42,
+            aspect_ratio="1:1",
+        )
