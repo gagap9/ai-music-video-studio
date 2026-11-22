@@ -14,7 +14,7 @@ Plan for at least 18 GB free disk space for these files, plus temporary outputs 
 
 ## Install ComfyUI on Windows
 
-1. Install the official ComfyUI Windows portable or desktop build from https://www.comfy.org/download. For the Docker connection steps below, the portable build makes it easier to choose the server listen address.
+1. Install the official ComfyUI Windows portable build from https://www.comfy.org/download. Use the portable build for the Docker connection steps below so the server listen address can be configured explicitly.
 2. Update ComfyUI to a current version that includes the Wan 2.2 5B workflow nodes.
 3. From the application repository root, run the included PowerShell downloader. Replace the path with the ComfyUI code folder (the folder that contains main.py), preferably on a drive with at least 18 GB free:
 
